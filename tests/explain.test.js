@@ -87,3 +87,11 @@ test('does not invent a tactic when there is none', () => {
   assert.equal(wrong, 'a4 doesn’t lose a piece, but it makes your position worse. They answer with Nf6.')
   assert.equal(better, 'Bc4 was stronger: it brings your bishop into the game.')
 })
+
+test('finds the point of a line when it comes a few moves in, and why the better move stops it', () => {
+  const { lesson, wrong, better } = told('r1bqkbnr/pppp1ppp/2n5/4p3/4PP2/8/PPPP2PP/RNBQKBNR w KQkq - 1 3', 'f4e5', { pv: ['g1f3', 'e5f4', 'd2d4', 'g8f6', 'd1e2', 'g7g5', 'd4d5', 'c6e7', 'f3g5'] },
+    { cp: 600, pv: ['d8h4', 'g2g3', 'h4e4', 'd1e2', 'e4h1', 'g1f3'] })
+  assert.equal(lesson, 'fork')
+  assert.equal(wrong, 'fxe5 runs into Qh4+. After g3, Qxe4+ hits your king and your rook at the same time, and you can’t save both. In the end you lose a rook.')
+  assert.equal(better, 'Nf3 was better: it covers h4, so Qh4+ no longer works.')
+})

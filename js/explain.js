@@ -106,13 +106,13 @@ function materialPart(story) {
   const gap = apart(story, cost, prize)
 
   if (answer && lost >= 1 && lost >= won) {
-    const how = motif(bad.slice(1))
-    const lesson = how?.kind === 'capture' ? 'loose' : how?.kind === 'fork' ? 'fork' : 'tactic'
-    return { lesson, wrong: blow(story, how, cost), better: instead(story, prize), gap, look: sign(how, bad[1], true, story) }
+    const how = motif(bad.slice(1)), late = !how && !story.trap && !story.theirs && later(bad.slice(1), cost)
+    const lesson = how?.kind === 'capture' ? 'loose' : (how || late)?.kind === 'fork' ? 'fork' : 'tactic'
+    return { lesson, wrong: blow(story, how, cost, late), better: instead(story, prize), gap, look: sign(how || late, late ? late.step : bad[1], true, story) }
   }
   if (won < 1) return
-  const how = motif(good), free = how?.kind === 'capture'
-  const lesson = free ? 'greedy' : how?.kind === 'fork' ? 'missedFork' : 'missedTactic'
+  const how = motif(good), late = !how && later(good, reverse(prize)), free = how?.kind === 'capture'
+  const lesson = free ? 'greedy' : (how || late)?.kind === 'fork' ? 'missedFork' : 'missedTactic'
   const wins = haul(reverse(prize))
   if (move.captured && idea.move.to === move.to) return { lesson: 'quiet', gap, look: 'Two ways to take on one square. Picture the board after each one, and what they take back with.',
     wrong: `Taking on ${name(move.to)} was right, but with the wrong piece.`, better: `${idea.san} wins ${wins}.` }
@@ -125,14 +125,26 @@ function materialPart(story) {
         : `You could have taken ${target}. You attack it ${times(how.crowd)} and they guard it ${times(how.guards)}.`,
       better: `${idea.san} wins ${wins}.` }
   }
-  return { lesson, gap, look: sign(how, idea, false, story),
+  return { lesson, gap, look: sign(how || late, late ? late.step : idea, false, story),
     wrong: how?.kind === 'fork' ? `There was a fork here: one move hits ${hitList(idea.after, how.hits, 'their')} at once.` : `There was a way to win ${wins} here.`,
-    better: how ? `${blowText(how, idea, 'their')} You win ${wins}.` : `It starts with ${idea.san}: ${opening(good)}.` }
+    better: how ? `${blowText(how, idea, 'their')} You win ${wins}.` : late ? `It starts with ${idea.san}. ${late.when}, ${blowText(late, late.step, 'their')}` : `It starts with ${idea.san}: ${opening(good)}.` }
+}
+
+// An idea that only lands a few moves into the line, when it explains the main loss.
+function later(steps, { lost: [most] }) {
+  for (let i = 2; i < steps.length - 1; i += 2) {
+    const how = motif(steps.slice(i))
+    if (how && how.kind !== 'capture' && most !== 'p' && how.piece.toLowerCase() === most) return { ...how, step: steps[i], when: `${i > 2 ? 'A few moves later, after' : 'After'} ${steps[i - 1].san}` }
+  }
 }
 
 const times = n => ['no times', 'once', 'twice', 'three times', 'four times'][n] || `${n} times`
 const capital = text => text[0].toUpperCase() + text.slice(1)
-const hitList = (pos, squares, whose) => list([...squares].sort((a, b) => worth(pos.board[b]) - worth(pos.board[a])).map(sq => `${whose} ${word(pos.board[sq])}`))
+const hitList = (pos, squares, whose) => {
+  const hit = [...squares].map(sq => word(pos.board[sq])).sort((a, b) => RANK.indexOf(a) - RANK.indexOf(b))
+  return list([...new Set(hit)].map(piece => (hit.indexOf(piece) < hit.lastIndexOf(piece) ? `both ${piece}s` : `${whose} ${piece}`)))
+}
+const RANK = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn']
 const at = (pos, sq, whose) => `${whose} ${word(pos.board[sq])} on ${name(sq)}`
 
 // The idea behind a winning move, told from the loser's side ("your") or the winner's ("their").
@@ -150,8 +162,9 @@ function blowText(how, { san, after }, whose) {
 }
 
 // How your move lost something: their idea, and what your move had to do with it.
-function blow(story, how, cost) {
+function blow(story, how, cost, late) {
   const { before, move, san, after, me, answer, danger, theirs, trap } = story
+  if (late) return `${san} runs into ${answer.san}. ${late.when}, ${blowText(late, late.step, 'your')} In the end you lose ${haul(cost)}.`
   if (!how) return `${san} runs into ${answer.san}${trap ? `. You can’t take back with ${trap.san}, because of ${trap.text}` : theirs ? `. That threatens ${theirs.text}` : ''}. By the end of the line you’ve lost ${haul(cost)}.`
   if (how.kind === 'capture') return hanging(story, how)
   const text = blowText(how, answer, 'your')
@@ -209,7 +222,7 @@ function sign(how, step, mine, { trap, theirs, good, bad }) {
     cheaper: `Something cheap attacking something valuable. A guard doesn’t help when a ${word(how.by)} takes a ${piece}.`,
     outnumbered: `Count both sides on one square. On ${name(prize)} it was ${how.crowd} against ${how.guards}.`,
   }[how.how]
-  if (kind === 'fork') return `Two targets one move apart. ${capital(hitList(after, how.hits, whose))} could all be hit from ${name(move.to)}.${loose ? ` The ${piece} had no guard, which is what makes a fork work.` : ''}`.replace('all be', how.hits.length > 2 ? 'all be' : 'both be')
+  if (kind === 'fork') return `${how.hits.length > 2 ? 'Three' : 'Two'} targets one move apart. ${capital(hitList(after, how.hits, whose))} could all be hit from ${name(move.to)}.${loose ? ` The ${piece} had no guard, which is what makes a fork work.` : ''}`.replace('all be', how.hits.length > 2 ? 'all be' : 'both be')
   if (kind === 'skewer') return `Two pieces on one line. ${capital(whose)} ${word(after.board[how.front])} on ${name(how.front)} stood in front of the ${piece} on ${name(prize)}.`
   if (kind === 'discovered') return `A piece standing in the way of another. Once the ${word(move.piece)} on ${name(move.from)} moves, the ${word(after.board[how.from])} on ${name(how.from)} looks straight at ${target}.`
   if (kind === 'guard') return `A piece with only one guard. ${capital(target)} leaned on the ${word(how.guard)} on ${name(move.to)}. Take the guard and the piece hangs.`
@@ -282,7 +295,7 @@ function strike(pos, line) {
 // ---- What a good move does ----
 
 // Up to two things anyone can see on the board. Empty when nothing stands out.
-function purpose({ before, idea: { move, after }, danger, ours, won, good }) {
+function purpose({ before, idea: { move, after }, danger, ours, won, good, answer }) {
   const me = before.turn, them = other(me), type = move.piece.toLowerCase(), found = []
   const easy = (pos, sq) => attackers(pos, sq, them).some(from => !attackers(pos, sq, me).length || worth(pos.board[from]) < worth(pos.board[sq]))
   const swap = move.captured && worth(move.captured) === worth(move.piece) && takeBack(after, move.to)
@@ -294,6 +307,7 @@ function purpose({ before, idea: { move, after }, danger, ours, won, good }) {
   const saved = own(before, me, 'nbrq').find(sq => sq !== move.from && easy(before, sq) && !easy(after, sq))
   if (saved !== undefined) found.push(`it guards your ${word(before.board[saved])} on ${name(saved)}`)
   if (inCheck(after)) found.push('it gives check')
+  if (answer && bars(after, move.to, answer)) found.push(`it covers ${name(answer.move.to)}, so ${answer.san} no longer works`)
   const hits = reach(after, move.to).filter(sq => colorOf(after.board[sq]) === them && !'pk'.includes(after.board[sq].toLowerCase()) &&
     !attackers(before, sq, me).length && (worth(after.board[sq]) > worth(move.piece) || !attackers(after, sq, them).length))
   if (hits.length) found.push(`it attacks ${list(hits.map(sq => `their ${word(after.board[sq])} on ${name(sq)}`))}`)
@@ -307,6 +321,12 @@ function purpose({ before, idea: { move, after }, danger, ours, won, good }) {
     else if (type === 'k' && phase(before) === 'endgame' && middle(move.to) > middle(move.from)) found.push('the king is a strong piece in the endgame, and this brings it closer to the middle')
   }
   return found.length ? `: ${found.slice(0, 2).join(', and ')}` : ''
+}
+
+// Whether a piece now guards the square their answer needed, and taking there wins.
+function bars(pos, guard, { move: { from, to, captured }, after }) {
+  const again = !captured && !recapture(after, to) && legalMoves(pos).find(m => m.from === from && m.to === to)
+  return again && recapture(play(pos, again), to) >= 1 && attackers(pos, to, other(pos.turn)).includes(guard)
 }
 const open = (pos, f) => !pos.board.some((p, sq) => p.toLowerCase() === 'p' && file(sq) === f)
 const middle = sq => -Math.max(Math.abs(file(sq) - 3.5), Math.abs(rank(sq) - 3.5))
