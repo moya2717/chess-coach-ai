@@ -17,7 +17,7 @@ async function fromChesscom(name) {
   for (const month of archives.reverse()) {
     const { games } = await (await get(month, 'Chess.com', name)).json()
     for (const { pgn, rules, time_class } of games.reverse())
-      if (pgn && rules === 'chess') found.push(...read(pgn, name, time_class))
+      if (pgn && rules === 'chess') found.push(...read(pgn, [name], time_class))
     if (found.length >= HOW_MANY) break
   }
   return found.slice(0, HOW_MANY)
@@ -26,7 +26,7 @@ async function fromChesscom(name) {
 async function fromLichess(name) {
   const query = `max=${HOW_MANY}&clocks=true&opening=true&perfType=bullet,blitz,rapid,classical,correspondence`
   const answer = await get(`https://lichess.org/api/games/user/${encodeURIComponent(name)}?${query}`, 'Lichess', name)
-  return splitGames(await answer.text()).flatMap(pgn => read(pgn, name))
+  return splitGames(await answer.text()).flatMap(pgn => read(pgn, [name]))
 }
 
 async function get(url, site, name) {
@@ -39,35 +39,36 @@ async function get(url, site, name) {
 }
 
 // A game that can't be read is skipped here, so one odd game never blocks the rest.
-function read(pgn, name, speed) {
+function read(pgn, names, speed) {
   try {
-    const game = toGame(pgn, name, speed)
+    const game = toGame(pgn, names, speed)
     return game.color && game.moves >= 10 ? [game] : []
   } catch { return [] }
 }
 
-// color stays empty when neither player has your name, and the app asks.
-export function toGame(pgn, name = '', speed = '') {
+// color stays empty when neither player has one of your names, and the app asks.
+export function toGame(pgn, names = [], speed = '') {
   const { tags, moves } = parsePgn(pgn)
-  const is = player => name && player?.toLowerCase() === name.toLowerCase()
+  const is = player => names.some(name => player?.toLowerCase() === name.toLowerCase())
   const color = is(tags.White) ? 'w' : is(tags.Black) ? 'b' : ''
   const [day, time] = [tags.UTCDate || tags.Date || '', tags.UTCTime || '12:00:00']
   const link = [tags.Link, tags.Site].find(url => /^https:\/\/(www\.chess\.com|lichess\.org)\/[\w/]+$/.test(url || ''))
   return {
     id: link || 'pasted-' + hash(moves.map(m => m.uci).join('') + tags.White + tags.Black + day),
-    pgn, link, color, speed, moves: moves.length,
+    pgn, link, color, moves: moves.length,
     at: Date.parse(`${day.replace(/\./g, '-')}T${time}Z`) || Date.now(),
     white: tags.White || 'White', black: tags.Black || 'Black',
     whiteElo: +tags.WhiteElo || 0, blackElo: +tags.BlackElo || 0,
     result: tags.Result || '*',
     opening: opening(tags),
+    speed: speed || tags.Event?.match(/bullet|blitz|rapid|classical|correspondence/i)?.[0].toLowerCase() || '',
   }
 }
 
-export function pasted(text, name) {
+export function pasted(text, names) {
   const games = splitGames(text)
   if (!games.length) throw new Error('I don’t see a game in that text. It should have moves like 1. e4 e5.')
-  return games.map(pgn => toGame(pgn, name))
+  return games.map(pgn => toGame(pgn, names))
 }
 
 export function outcome({ result, color }) {

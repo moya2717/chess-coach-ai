@@ -2,8 +2,10 @@
 const KEY = 'chess-coach'
 const DAYS = [1, 3, 7, 16, 35] // how long a solved position rests before it comes back
 
-const empty = () => ({ name: '', site: 'chesscom', games: {}, cards: {} })
+const empty = () => ({ names: { chesscom: '', lichess: '' }, games: {}, cards: {} })
 export const data = { ...empty(), ...read() }
+if (data.name) data.names[data.site] = data.name // the first version kept one name
+delete data.name
 
 function read() {
   try { return JSON.parse(localStorage.getItem(KEY)) } catch { return null }
@@ -18,6 +20,7 @@ export const today = (now = new Date()) => `${now.getFullYear()}-${String(now.ge
 const inDays = n => { const day = new Date(); day.setDate(day.getDate() + n); return today(day) }
 
 export const games = () => Object.values(data.games).sort((a, b) => b.at - a.at)
+export const names = () => Object.values(data.names).filter(Boolean)
 export const reviewed = () => games().filter(game => game.review)
 
 export function add(found) {
@@ -63,7 +66,7 @@ export const backup = () => JSON.stringify({ app: KEY, ...data })
 export function restore(text) {
   const from = JSON.parse(text)
   if (from.app !== KEY) throw new Error('That file isn’t a Chess Coach backup.')
-  data.name ||= from.name
+  for (const site in data.names) data.names[site] ||= from.names?.[site] || ''
   data.games = { ...from.games, ...data.games }
   data.cards = { ...from.cards, ...data.cards }
   return save()

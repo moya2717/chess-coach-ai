@@ -6,7 +6,7 @@ import { follow, LESSONS } from './explain.js'
 import { review, study, positions } from './review.js'
 import { fetchGames, pasted, outcome } from './games.js'
 import { SAMPLES } from './samples.js'
-import { Board } from './board.js'
+import { Board, picture } from './board.js'
 import * as store from './store.js'
 
 const { data } = store
@@ -38,31 +38,35 @@ const versus = game => { const { name, elo } = opponent(game); return `${esc(nam
 
 // ---- Games ----
 
-function showGames(note = '') {
+const SHOWN = 12
+
+function showGames(note = '', all = false) {
   const games = store.games()
   if (!games.length) return welcome(note)
-  const next = games.find(g => !g.review && outcome(g) === 'lost') || games.find(g => !g.review)
+  const open = games.filter(g => !g.review), slow = open.filter(g => g.speed !== 'bullet')
+  const next = slow.find(g => outcome(g) === 'lost') || slow[0] || open[0]
   const waiting = store.due().length
   draw('games', `
-    <section class="lead">
-      ${next ? `<h1>${outcome(next) === 'lost' ? 'Learn from this loss' : 'Your next game to review'}</h1>
-        <p>Against ${versus(next)}${next.opening ? `, ${esc(next.opening)}` : ''}. You’ll replay the moments that cost you most.</p>
+    <section class="lead${next ? ' pictured' : ''}">
+      ${next ? `${picture(positions(parsePgn(next.pgn)).at(-1), next.color)}<h1>${outcome(next) === 'lost' ? 'Learn from this loss' : 'Your next game to review'}</h1>
+        <p>Against ${versus(next)}. Replay the moments that cost you most.</p>
         <button class="main" data-do="open" data-id="${esc(next.id)}">Start the review</button>`
       : waiting ? `<h1>${many(waiting, 'position')} to practice</h1><p>All your games are reviewed. These are moves you got wrong before.</p><button class="main" data-do="practice">Practice now</button>`
       : `<h1>All caught up</h1><p>Go play a game, then bring it in here.</p>`}
     </section>
     ${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}
     <div class="row head"><h2>Your games</h2>
-      ${data.name ? '<button data-do="refresh">Get new games</button>' : '<button data-do="add">Add games</button>'}</div>
-    <ul class="games">${games.map(gameRow).join('')}</ul>`)
+      ${store.names().length ? '<button data-do="refresh">Get new games</button>' : '<button data-do="add">Add games</button>'}</div>
+    <ul class="games">${games.slice(0, all ? Infinity : SHOWN).map(gameRow).join('')}</ul>
+    ${!all && games.length > SHOWN ? `<button data-do="all">Show all ${games.length}</button>` : ''}`)
 }
 
 function gameRow(game) {
   const how = outcome(game), found = game.review?.moments.length
   return `<li><button data-do="open" data-id="${esc(game.id)}">
-    <span class="how ${how}">${{ won: 'Won', lost: 'Lost', drew: 'Drew' }[how] || 'Game'}</span>
+    <span class="how ${how}">${{ won: 'Won', lost: 'Lost', drew: 'Draw' }[how] || 'Open'}</span>
     <span class="who"><b>${versus(game)}</b><span>${[day(game.at), game.speed, game.opening].filter(Boolean).map(esc).join(' · ')}</span></span>
-    <span class="state">${game.review ? (found ? many(found, 'moment') : 'Clean') : 'Review'}</span></button></li>`
+    <span class="state${game.review ? '' : ' new'}">${game.review ? (found ? many(found, 'moment') : 'Clean') : 'Review'}</span></button></li>`
 }
 
 function welcome(note = '') {
@@ -73,37 +77,35 @@ function welcome(note = '') {
     </section>
     ${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}
     ${nameForm()}
-    <div class="ways"><button data-do="paste">Paste a game</button><button data-do="sample">Try sample games</button></div>
+    <div class="ways"><button data-do="paste">Paste a game</button><button data-do="sample">Sample games</button></div>
     <p class="fine">Your games and reviews stay on this device. The chess engine runs here too.</p>`)
 }
 
 const nameForm = () => `
   <form class="name" data-do="fetch">
     <fieldset><legend>Where do you play?</legend>
-      ${[['chesscom', 'Chess.com'], ['lichess', 'Lichess']].map(([id, label]) => `<label><input type="radio" name="site" id="site-${id}" value="${id}" ${data.site === id ? 'checked' : ''}><span>${label}</span></label>`).join('')}
+      ${[['chesscom', 'Chess.com'], ['lichess', 'Lichess']].map(([id, label]) => `<label><input type="radio" name="site" id="site-${id}" value="${id}" ${(data.names.lichess && !data.names.chesscom ? 'lichess' : 'chesscom') === id ? 'checked' : ''}><span>${label}</span></label>`).join('')}
     </fieldset>
     <label for="player">Your username there</label>
-    <input id="player" name="player" value="${esc(data.name)}" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" required>
+    <input id="player" name="player" value="${esc(data.names.chesscom || data.names.lichess)}" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" required>
     <button class="main">Get my games</button>
   </form>`
 
 function addGames(note = '') {
   draw('games', `<button class="back" data-do="games">Games</button><h1>Add games</h1>
     ${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}${nameForm()}
-    <div class="ways"><button data-do="paste">Paste a game</button><button data-do="sample">Try sample games</button></div>`)
+    <div class="ways"><button data-do="paste">Paste a game</button><button data-do="sample">Sample games</button></div>`)
 }
 
-async function bringIn(site, name) {
+async function bringIn(names) {
   const button = $('.name .main') || $('[data-do=refresh]')
   if (button) Object.assign(button, { disabled: true, textContent: 'Getting your games…' })
-  try {
-    const found = await fetchGames(site, name)
-    Object.assign(data, { site, name })
-    const fresh = store.add(found)
-    showGames(fresh ? `${many(fresh, 'new game')} added.` : 'No new games since last time.')
-  } catch (error) {
-    store.games().length && data.name ? showGames(error.message) : store.games().length ? addGames(error.message) : welcome(error.message)
-  }
+  const tried = await Promise.allSettled(Object.entries(names).filter(([, name]) => name).map(([site, name]) => fetchGames(site, name)))
+  const found = tried.flatMap(({ value }) => value || []), failed = tried.find(({ reason }) => reason)?.reason.message
+  if (!found.length) return names === data.names ? showGames(failed) : store.games().length ? addGames(failed) : welcome(failed)
+  Object.assign(data.names, names)
+  const fresh = store.add(found)
+  showGames([fresh ? `${many(fresh, 'new game')} added.` : 'No new games since last time.', failed].filter(Boolean).join(' '))
 }
 
 function pasteGame(note = '', text = '') {
@@ -118,7 +120,7 @@ function pasteGame(note = '', text = '') {
 
 function readPaste(text) {
   try {
-    const found = pasted(text, data.name), unsure = found.filter(g => !g.color)
+    const found = pasted(text, store.names()), unsure = found.filter(g => !g.color)
     if (unsure.length) return askSide(found, unsure[0])
     store.add(found)
     found.length === 1 ? open(found[0].id) : showGames(`${many(found.length, 'game')} added.`)
@@ -138,7 +140,7 @@ function askSide(found, game) {
 }
 
 function trySamples() {
-  store.add(pasted(SAMPLES, 'You').map((g, i) => ({ ...g, at: Date.now() - i * 864e5 })))
+  store.add(pasted(SAMPLES, ['You']).map((g, i) => ({ ...g, at: Date.now() - i * 864e5 })))
   showGames('These are made-up games to try the app with. Remove them any time under You.')
 }
 
@@ -187,7 +189,7 @@ function summary(game, own) {
     <section class="habit"><h2>Take this into your next game</h2><p>${LESSONS[worst.lesson].habit}</p></section>
     <p>These positions come back in Practice, starting ${own === moments.length ? 'in three days' : 'tomorrow'}.</p>
     <button class="main" data-do="games">Back to my games</button>
-    <div class="ways"><button data-do="whole" data-id="${esc(game.id)}">See the whole game</button>${copyButton(game)}</div>`)
+    <div class="ways"><button data-do="whole" data-id="${esc(game.id)}">Whole game</button>${copyButton(game)}</div>`)
 }
 
 const copyButton = game => `<button data-do="copy" data-id="${esc(game.id)}">Copy for Claude</button>`
@@ -287,6 +289,7 @@ function wholeGame(game) {
   let at = r.moments[0]?.ply + 1 || all.length - 1
   draw('games', `<button class="back" data-do="games">Games</button>
     <div class="place"><b>Against ${versus(game)}</b><span>Accuracy ${r.accuracy}</span></div>
+    ${r.moments.length ? '' : '<p class="note">No costly mistakes in this one. Step through it if you like.</p>'}
     <div class="slot"></div>
     <div class="steps"><button data-step="-1" aria-label="Back one move">Back</button><output></output><button data-step="1" aria-label="Forward one move">Next</button></div>
     <figure class="graph"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="M0 100${path}L100 100z"/><line class="mid" x1="0" x2="100" y1="50" y2="50"/><line class="now" y1="0" y2="100"/></svg>
@@ -325,7 +328,7 @@ function practice(count = 0) {
       <button class="main" data-do="games">Go to my games</button></section>`)
   }
   const { id, game, moment } = queue[0]
-  draw('practice', '<div class="lesson"></div>')
+  draw('practice', '<button class="back" data-do="games">Stop for now</button><div class="lesson"></div>')
   lesson($('.lesson'), { game, moment, id, label: `${many(queue.length, 'position')} left`, next: queue.length > 1 ? 'Next position' : 'Finish', done: () => practice(count + 1) })
 }
 
@@ -395,12 +398,13 @@ async function saveBackup() {
 
 const actions = {
   games: () => showGames(),
+  all: () => showGames('', true),
   practice: () => practice(),
   you: () => you(),
   add: () => addGames(),
   paste: () => pasteGame(),
   sample: trySamples,
-  refresh: () => bringIn(data.site, data.name),
+  refresh: () => bringIn(data.names),
   open: ({ id }) => open(id),
   again: ({ id }) => walk(data.games[id]),
   whole: ({ id }) => wholeGame(data.games[id]),
@@ -421,7 +425,7 @@ document.addEventListener('click', e => {
 document.addEventListener('submit', e => {
   e.preventDefault()
   const form = e.target
-  if (form.dataset.do === 'fetch') bringIn(form.site.value, form.player.value.trim().replace(/^@/, ''))
+  if (form.dataset.do === 'fetch') bringIn({ [form.site.value]: form.player.value.trim().replace(/^@/, '') })
   if (form.dataset.do === 'read') readPaste(form.querySelector('textarea').value)
 })
 document.addEventListener('change', async e => {

@@ -14,6 +14,12 @@ const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: '
 
 export const drawing = piece => `<svg viewBox="0 0 40 40" class="${colorOf(piece)}" aria-hidden="true">${SHAPES[piece.toLowerCase()]}${BASE}</svg>`
 
+// A small still picture of a position.
+export const picture = ({ board }, color) => `<svg class="picture" viewBox="0 0 320 320" aria-hidden="true">${board.map((piece, sq) => {
+  const [x, y] = color === 'w' ? [sq & 7, 7 - (sq >> 3)] : [7 - (sq & 7), sq >> 3]
+  return `<g transform="translate(${x * 40} ${y * 40})"><path class="${(sq + (sq >> 3)) % 2 ? 'light' : 'dark'}" d="M0 0h40v40H0z"/>${piece ? `<g class="${colorOf(piece)}">${SHAPES[piece.toLowerCase()]}${BASE}</g>` : ''}</g>`
+}).join('')}</svg>`
+
 export class Board {
   constructor(el, { color = 'w', onMove } = {}) {
     Object.assign(this, { el, color, onMove, picked: null })

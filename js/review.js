@@ -33,8 +33,7 @@ export async function review(game, color, engine, tick = () => {}) {
 
   const chances = all.map((pos, i) => (pos.turn === 'w' ? chance(looks[i]) : 100 - chance(looks[i])))
   const marks = {}, drops = []
-  game.moves.forEach(({ uci }, i) => {
-    if (looks[i].pv[0] === uci) return drops.push({ i, drop: 0 })
+  game.moves.forEach((_, i) => {
     const drop = Math.max(0, all[i].turn === 'w' ? chances[i] - chances[i + 1] : chances[i + 1] - chances[i])
     drops.push({ i, drop })
     if (mark(drop)) marks[i] = mark(drop)
