@@ -1,0 +1,31 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { context, family, groups, habits, pace, repeats, score } from '../js/stats.js'
+
+let at = 0
+const game = (result, more = {}) => ({ at: at++, color: 'w', result, opening: 'Italian Game Giuoco Piano', ...more })
+
+test('counts results from your side', () => {
+  assert.deepEqual(score([game('1-0'), game('0-1'), game('1/2-1/2'), game('0-1', { color: 'b' }), game('*')]), { won: 2, drew: 1, lost: 1, all: 4, rate: 63 })
+})
+
+test('puts lines of one opening together', () => {
+  assert.equal(family({ opening: 'Italian Game Giuoco Piano' }), 'Italian Game')
+  assert.equal(family({ opening: 'Queen\'s Pawn Game' }), 'Queens Pawn Game')
+  assert.equal(family({ opening: '' }), '')
+  assert.equal(groups([game('1-0'), game('1-0', { opening: 'Italian Game' })], family)[0].all, 2)
+})
+
+test('says how an opening has gone, counting only games up to this one', () => {
+  const games = ['1-0', '0-1', '0-1', '0-1', '0-1'].map(r => game(r))
+  assert.equal(context(games[3], games), 'This was your 4th Italian Game as White: 1 won, 0 drawn, 3 lost.')
+  assert.equal(context(games[2], games), '')
+})
+
+test('says nothing about habits until there is enough to go on', () => {
+  const checked = (lesson, tally) => game('1-0', { review: { moments: [{ lesson }], tally } })
+  assert.equal(repeats('fork', Array.from({ length: 9 }, () => checked('fork'))), '')
+  assert.equal(repeats('fork', Array.from({ length: 12 }, (_, i) => checked(i % 3 ? 'loose' : 'fork'))), 'This kind of mistake shows up in 4 of your 12 analyzed games.')
+  assert.deepEqual(habits([checked('fork'), checked('loose'), checked('loose')])[0], { lesson: 'loose', n: 2 })
+  assert.equal(pace([checked('fork', { short: [10, 2] }), checked('fork', { short: [20, 1] })]).short.every, 10)
+})

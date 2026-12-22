@@ -30,6 +30,32 @@ export function parsePgn(text) {
   return { tags, start, moves }
 }
 
+// A saved game keeps its moves and clock times, and none of the rest of its text.
+export function pack({ pgn, ...game }, { tags, start, moves } = parsePgn(pgn)) {
+  const clocks = moves.map(m => m.clock ?? '')
+  return { ...game, moves: moves.length, line: moves.map(m => m.san).join(' '),
+    ...(clocks.some(c => c !== '') && { clocks: clocks.join(' ') }), ...(start !== START && { start }), ...(tags.TimeControl && { control: tags.TimeControl }) }
+}
+
+export function replay({ line, clocks, start = START, control }) {
+  const times = clocks?.split(' ') || []
+  let pos = parseFen(start)
+  const moves = line.split(' ').map((san, i) => {
+    const move = fromSan(pos, san)
+    pos = play(pos, move)
+    return { san, uci: toUci(move), ...(times[i] && { clock: +times[i] }) }
+  })
+  return { start, moves, tags: { TimeControl: control } }
+}
+
+export function unpack(game) {
+  const { line, start, control, white, black, whiteElo, blackElo, result } = game
+  const tags = { White: white, Black: black, WhiteElo: whiteElo, BlackElo: blackElo, Result: result, TimeControl: control, FEN: start }
+  const first = start ? parseFen(start) : { turn: 'w', full: 1 }, odd = first.turn === 'b' ? 1 : 0
+  const text = line.split(' ').map((san, i) => ((i + odd) % 2 ? (i ? san : `${first.full}... ${san}`) : `${first.full + (i + odd) / 2}. ${san}`)).join(' ')
+  return `${Object.entries(tags).filter(([, v]) => v).map(([k, v]) => `[${k} "${v}"]`).join('\n')}\n\n${text} ${result}`
+}
+
 // Drops {comments}, ; comments and (sidelines), which can sit inside each other.
 function withoutSidelines(text) {
   let out = '', depth = 0

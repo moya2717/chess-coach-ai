@@ -1,6 +1,6 @@
 # Chess Coach
 
-Learn chess from your own games. Bring them in from Chess.com or Lichess, replay the
+Learn chess from your own games. Bring your whole history in from Chess.com or Lichess, replay the
 moments that cost you most, find the better move yourself, and see why.
 
 Everything runs in the browser. There is no server, no account and no tracking. Your games
@@ -15,12 +15,25 @@ Plain JavaScript, no build step and no packages to install.
 | --- | --- |
 | `js/app.js` | The screens |
 | `js/review.js` | Goes through a game and picks the moments worth learning from |
-| `js/explain.js` | Turns engine lines into plain sentences |
+| `js/explain.js` | Says what went wrong, what was better, what separates the two lines and what to look for |
+| `js/lines.js` | Reads a line of moves: where it settles, what it wins, the idea behind it |
+| `js/reasons.js`, `js/position.js` | Why one position is easier to play when no piece has fallen |
+| `js/library.js` | Analyzes your whole history once, then only new games |
+| `js/stats.js` | What your history says about you |
 | `js/engine.js` | Talks to Stockfish |
 | `js/chess.js`, `js/pgn.js` | The rules, and reading game files |
 | `js/games.js` | Chess.com, Lichess and pasted games |
 | `js/store.js` | What's saved on the device, and when practice comes back |
 | `js/board.js` | The board |
+
+## What the coach can and can't know
+
+Scores come from Stockfish. Every sentence is read off the board or the engine's lines,
+and the app says so when it can't name a clear reason. No chess coach has checked the
+wording.
+
+Games, reviews and practice live in the browser's database. A backup is one file with all
+of it, so a computer can do the long first analysis and hand the result to a phone.
 
 ## Run it
 
