@@ -69,31 +69,31 @@ function gameRow(game) {
     <span class="state${game.review ? '' : ' new'}">${game.review ? (found ? many(found, 'moment') : 'Clean') : 'Review'}</span></button></li>`
 }
 
-function welcome(note = '') {
+function welcome(note = '', typed) {
   draw('games', `
     <section class="lead">
       <h1>Learn from the games you already played</h1>
       <p>Bring in your games. You’ll replay the moments that cost you most, find the better move yourself, and see why.</p>
     </section>
     ${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}
-    ${nameForm()}
+    ${nameForm(typed)}
     <div class="ways"><button data-do="paste">Paste a game</button><button data-do="sample">Sample games</button></div>
     <p class="fine">Your games and reviews stay on this device. The chess engine runs here too.</p>`)
 }
 
-const nameForm = () => `
+const nameForm = (names = data.names) => `
   <form class="name" data-do="fetch">
     <fieldset><legend>Where do you play?</legend>
-      ${[['chesscom', 'Chess.com'], ['lichess', 'Lichess']].map(([id, label]) => `<label><input type="radio" name="site" id="site-${id}" value="${id}" ${(data.names.lichess && !data.names.chesscom ? 'lichess' : 'chesscom') === id ? 'checked' : ''}><span>${label}</span></label>`).join('')}
+      ${[['chesscom', 'Chess.com'], ['lichess', 'Lichess']].map(([id, label]) => `<label><input type="radio" name="site" id="site-${id}" value="${id}" ${(names.lichess && !names.chesscom ? 'lichess' : 'chesscom') === id ? 'checked' : ''}><span>${label}</span></label>`).join('')}
     </fieldset>
     <label for="player">Your username there</label>
-    <input id="player" name="player" value="${esc(data.names.chesscom || data.names.lichess)}" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" required>
+    <input id="player" name="player" value="${esc(names.chesscom || names.lichess)}" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" required>
     <button class="main">Get my games</button>
   </form>`
 
-function addGames(note = '') {
+function addGames(note = '', typed) {
   draw('games', `<button class="back" data-do="games">Games</button><h1>Add games</h1>
-    ${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}${nameForm()}
+    ${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}${nameForm(typed)}
     <div class="ways"><button data-do="paste">Paste a game</button><button data-do="sample">Sample games</button></div>`)
 }
 
@@ -102,7 +102,7 @@ async function bringIn(names) {
   if (button) Object.assign(button, { disabled: true, textContent: 'Getting your games…' })
   const tried = await Promise.allSettled(Object.entries(names).filter(([, name]) => name).map(([site, name]) => fetchGames(site, name)))
   const found = tried.flatMap(({ value }) => value || []), failed = tried.find(({ reason }) => reason)?.reason.message
-  if (!found.length) return names === data.names ? showGames(failed) : store.games().length ? addGames(failed) : welcome(failed)
+  if (!found.length) return names === data.names ? showGames(failed) : store.games().length ? addGames(failed, names) : welcome(failed, names)
   Object.assign(data.names, names)
   const fresh = store.add(found)
   showGames([fresh ? `${many(fresh, 'new game')} added.` : 'No new games since last time.', failed].filter(Boolean).join(' '))
