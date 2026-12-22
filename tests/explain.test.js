@@ -5,12 +5,13 @@ import { explain } from '../js/explain.js'
 
 const told = (fen, played, best, reply, more = {}) => {
   const before = parseFen(fen)
-  return explain({ before, move: fromUci(before, played), best: { cp: 0, ...best }, reply: { cp: 0, ...reply }, ...more })
+  // A big score for whoever moves next unless the test says otherwise, so the pieces decide.
+  return explain({ before, move: fromUci(before, played), best: { cp: 900, ...best }, reply: { cp: 900, ...reply }, ...more })
 }
 
 test('a piece put where it can be taken', () => {
   const { lesson, wrong } = told('rnbqkb1r/pppp1ppp/5n2/4p3/4P3/3P4/PPP2PPP/RNBQKBNR w KQkq - 0 3', 'd1g4', { pv: ['g1f3'] }, { pv: ['f6g4'] })
-  assert.equal(lesson, 'loose')
+  assert.equal(lesson, 'put')
   assert.equal(wrong, 'You put your queen on g4 where their knight can take it, and nothing is guarding it.')
 })
 
@@ -48,21 +49,21 @@ test('checkmates come before everything else', () => {
 test('says why you can’t simply take back', () => {
   const { lesson, wrong, more } = told('rn1qkbnr/pp1b1ppp/4p3/1Bpp4/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 2 5', 'd2d3',
     { cp: 100, pv: ['b5d7', 'd8d7', 'e4d5', 'e6d5'] }, { cp: 290, pv: ['d7b5', 'c1g5', 'd8b6', 'e4d5', 'e6d5', 'c3b5', 'b6b5'] }, { back: { uci: 'c3b5', cp: 290, pv: ['d8a5', 'c2c3', 'a5b5'] } })
-  assert.equal(lesson, 'tactic')
+  assert.equal(lesson, 'guards')
   assert.match(wrong, /You can’t take back with Nxb5, because of Qa5\+, winning a knight/)
-  assert.match(more.look, /A guard that isn’t really guarding/)
+  assert.match(more.look, /The guard you counted on/)
 })
 
 test('a piece that was already under attack', () => {
   const { lesson, wrong } = told('6k1/5p1p/6p1/8/7b/5N2/5PPP/6K1 b - - 0 1', 'h7h5', { pv: ['h4f6'] }, { cp: 300, pv: ['f3h4'] })
-  assert.equal(lesson, 'loose')
+  assert.equal(lesson, 'tactic')
   assert.match(wrong, /was already under attack/)
 })
 
 test('names what they were threatening, and only when they were', () => {
   const fen = 'r1bqkb1r/pppp1ppp/2n2n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - 5 4'
   const lines = [{ cp: 0, pv: ['d7d5', 'e4d5', 'c6a5'] }, { cp: 300, pv: ['g5f7', 'e8f7'] }]
-  assert.match(told(fen, 'a7a6', ...lines, { threat: { cp: 300, pv: ['g5f7', 'd8e7', 'f7h8'] } }).more.first, /They were threatening Nxf7, winning a rook and a pawn/)
+  assert.match(told(fen, 'a7a6', ...lines, { threat: { cp: 600, pv: ['g5f7', 'd8e7', 'f7h8'] } }).more.first, /They were threatening Nxf7, winning a rook and a pawn/)
   assert.match(told(fen, 'a7a6', ...lines, { threat: { cp: 20, pv: ['d2d3', 'd7d6'] } }).more.first, /weren’t threatening to win anything/)
 })
 
@@ -94,4 +95,22 @@ test('finds the point of a line when it comes a few moves in, and why the better
   assert.equal(lesson, 'fork')
   assert.equal(wrong, 'fxe5 runs into Qh4+. After g3, Qxe4+ hits your king and your rook at the same time, and you can’t save both. In the end you lose a rook.')
   assert.equal(better, 'Nf3 was better: it covers h4, so Qh4+ no longer works.')
+})
+
+test('claims only what the score backs up', () => {
+  // The line ends on a knight that walks into a trap nobody has to walk into. The score says the game is even.
+  const fen = 'r1bqkbnr/pp2pppp/2np4/2pP4/4P3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 4', pv = ['c6b8', 'b1c3', 'g7g6', 'h2h4', 'g8f6', 'e4e5', 'd6e5', 'h4h5', 'f6h5', 'h1h5', 'g6h5', 'f3e5']
+  const { wrong, more } = told(fen, 'c6e5', { cp: -20, pv }, { cp: 110, pv: ['f3e5', 'd6e5', 'd1h5', 'g8f6', 'h5e5'] })
+  assert.doesNotMatch(wrong, /rook/)
+  assert.doesNotMatch(more.gap, /you win/)
+})
+
+test('says a good idea was coming when a free move would have helped them a lot', () => {
+  const { more } = told('rnbqkb1r/ppp1pppp/5n2/8/2P1p3/2N3P1/PP1P1P1P/R1BQKBNR b KQkq - 0 4', 'b7b6', { cp: 90, pv: ['e7e5', 'f1g2', 'b8c6'] }, { cp: 20, pv: ['f1g2'] }, { threat: { cp: 100, pv: ['f1g2', 'b8c6'] } })
+  assert.match(more.first, /They had Bg2 coming/)
+})
+
+test('a reason about their king isn’t a habit about yours', () => {
+  const { lesson } = told('r1bqk2r/pp1pn1bp/4ppp1/4n3/3QN3/1B6/PPP2PPP/RNB1K2R b KQkq - 1 10', 'e8g8', { cp: 150, pv: ['d7d5', 'e4c3', 'f6f5', 'd4h4', 'e7c6', 'h4g3', 'e8g8', 'e1g1'] }, { cp: 40, pv: ['e4d6', 'f6f5', 'd4h4', 'e5c6', 'e1g1'] })
+  assert.notEqual(lesson, 'king')
 })

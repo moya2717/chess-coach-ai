@@ -57,10 +57,12 @@ export function context(game, games) {
   return `This was your ${ordinal(all)} ${name} as ${as}: ${won} won, ${drew} drawn, ${lost} lost.`
 }
 
-// Whether a mistake is one of yours.
+// Whether a mistake is one of yours, or a rare one. Judged on your latest games, newest first.
 export function repeats(lesson, games) {
-  const seen = games.filter(g => g.review), hit = seen.filter(g => g.review.moments.some(m => m.lesson === lesson)).length
-  return seen.length >= 10 && hit >= 3 ? `This kind of mistake shows up in ${hit} of your ${seen.length} analyzed games.` : ''
+  const seen = games.filter(g => g.review).slice(0, 100), hit = seen.filter(g => g.review.moments.some(m => m.lesson === lesson)).length
+  if (seen.length < 10) return ''
+  if (hit < 3) return seen.length < 30 ? '' : `You don’t do this often: ${hit || 'none'} of your latest ${seen.length} analyzed games.`
+  return `${habits(seen)[0].lesson === lesson ? 'This is the one you do most: it' : 'It'}’s in ${hit} of your latest ${seen.length} analyzed games.`
 }
 
 // What stands out over your whole history, in sentences. Each needs enough games, and a gap

@@ -140,14 +140,23 @@ export function pinnedTo(pos, sq) {
 // Whether a piece has anywhere to go that doesn't lose it.
 const stuck = (pos, sq) => !legalMoves(pos).some(m => m.from === sq && recapture(play(pos, m), m.to) < 1)
 
+// What the side that starts a line wins in it, dearest first, after the first move.
+const taken = steps => trace(steps).filter(c => c.by === steps[0].before.turn && gain(c.before, c.move) >= 1).sort((a, b) => worth(b.piece) - worth(a.piece))
+
+// The same with the first move counted: what falls, on which move, and where it stood.
+export function spoils(steps) {
+  const [{ move, before, san }] = steps, first = move.captured && gain(before, move) >= 1 ? [{ first: true, piece: move.captured, victim: move.to, move, san }] : []
+  const rest = taken(steps).map(c => { const i = steps.findIndex(s => s.move === c.move); return { ...c, san: steps[i].san, soon: i < 3 } })
+  return [...first, ...rest].sort((a, b) => worth(b.piece) - worth(a.piece))
+}
+
 // What the first move of a winning line is about. steps[0] belongs to the winner.
 // It returns the piece that falls and how, or null when no single idea explains it.
 export function motif(steps) {
   const [first] = steps, { move, before, after } = first
   const winner = before.turn, loser = other(winner)
 
-  const taken = trace(steps).filter(c => c.by === winner && gain(c.before, c.move) >= 1)
-  const prize = taken.sort((a, b) => worth(b.piece) - worth(a.piece))[0]
+  const prize = taken(steps)[0]
   // A pawn on the way to a rook isn't the point of the move.
   const bigger = prize && worth(prize.piece) > worth(move.captured || 'p') + 1 && net(steps, winner) > worth(move.captured || 'p') + 1
   if (move.captured && gain(before, move) >= 1 && !bigger) {
@@ -177,7 +186,8 @@ export function motif(steps) {
     const pin = pinnedTo(after, victim)
     if (pin) return { kind: 'pinned', back: pin.back, ...about }
     if (!inCheck(after) && piece.toLowerCase() !== 'p' && stuck(after, victim)) return { kind: 'trapped', ...about }
-    return { kind: inCheck(after) ? 'fork' : 'attack', hits: inCheck(after) ? [king, victim] : [victim], ...about }
+    if (!inCheck(after)) return { kind: 'attack', hits: [victim], ...about }
+    return attackers(after, king, winner).includes(move.to) ? { kind: 'fork', hits: [king, victim], ...about } : { kind: 'unveiled', ...about }
   }
   return null
 }

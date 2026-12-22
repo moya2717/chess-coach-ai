@@ -11,6 +11,7 @@ export const DEEP = { first: 40000, close: 250000, moves: 6, glance: 60000 }
 export const LIGHT = { first: 15000, close: 100000, moves: 5, glance: 25000 }
 const LONG = 16      // moves kept of each line
 export const VERSION = 2
+export const WORDS = 2      // goes up when the kinds of mistake change, so saved reviews get sorted again
 const SUSPECT = 5    // a first look is rough, so anything past this gets a closer one
 const KEEP = 3       // moments to learn from in a game
 const MARKS = [[15, 'blunder'], [10, 'mistake'], [5, 'slip']] // winning chances lost, in points of 100
@@ -65,6 +66,7 @@ export async function review(game, color, engine, { tick = () => {}, light = fal
 
   return {
     version: VERSION,
+    words: WORDS,
     accuracy: mine.length ? Math.round(mine.reduce((sum, { drop }) => sum + accuracy(drop), 0) / mine.length) : 0,
     chances: chances.map(Math.round),
     marks,

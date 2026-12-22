@@ -13,7 +13,7 @@ test('finds the move that lost a queen, and who it cost', async () => {
   const { moments, marks, accuracy } = await review(game, 'w', engine)
   assert.equal(marks[4], 'blunder')
   assert.equal(moments.at(-1).ply, 4)
-  assert.equal(moments.at(-1).lesson, 'loose')
+  assert.equal(moments.at(-1).lesson, 'tactic')
   assert.equal(moments.at(-1).seconds, 2)
   assert.ok(accuracy < 80)
   assert.equal((await review(game, 'b', engine)).moments.length, 0)

@@ -1,7 +1,7 @@
 // Goes through your whole history once, newest games first, and saves after each one.
 // Close the app or lock the phone and it carries on from there next time.
 import { Engine } from './engine.js'
-import { review, VERSION } from './review.js'
+import { review, coach, VERSION, WORDS } from './review.js'
 import * as store from './store.js'
 
 // A phone has two fast cores and gets warm; a computer can do more at once.
@@ -10,6 +10,17 @@ const HANDS = Math.max(1, Math.min(6, Math.floor((navigator.hardwareConcurrency 
 export const fresh = game => game.review?.version === VERSION
 export const left = () => store.games().filter(game => !fresh(game))
 export const library = { running: null, pace: 0, want: () => false } // pace: seconds a game has been taking lately. want: which games go first
+
+// Sorts the mistakes in saved reviews into today's kinds. No engine needed: the lines are saved.
+export async function reword() {
+  for (const game of store.games()) {
+    if (!game.review || game.review.words === WORDS) continue
+    for (const moment of game.review.moments) if (moment.found) moment.lesson = coach(moment).lesson
+    game.review.words = WORDS
+    await store.save([game])
+    await new Promise(go => setTimeout(go))
+  }
+}
 
 let holds = 0, resume = []
 // While you review a game yourself, the library waits.

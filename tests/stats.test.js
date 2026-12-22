@@ -28,7 +28,9 @@ test('says how an opening has gone, counting only games up to this one', () => {
 test('says nothing about habits until there is enough to go on', () => {
   const checked = (lesson, tally) => game('1-0', { review: { moments: [{ lesson }], tally } })
   assert.equal(repeats('fork', Array.from({ length: 9 }, () => checked('fork'))), '')
-  assert.equal(repeats('fork', Array.from({ length: 12 }, (_, i) => checked(i % 3 ? 'loose' : 'fork'))), 'This kind of mistake shows up in 4 of your 12 analyzed games.')
+  assert.equal(repeats('fork', Array.from({ length: 12 }, (_, i) => checked(i % 3 ? 'loose' : 'fork'))), 'It’s in 4 of your latest 12 analyzed games.')
+  assert.equal(repeats('loose', Array.from({ length: 12 }, (_, i) => checked(i % 3 ? 'loose' : 'fork'))), 'This is the one you do most: it’s in 8 of your latest 12 analyzed games.')
+  assert.equal(repeats('mated', Array.from({ length: 40 }, () => checked('fork'))), 'You don’t do this often: none of your latest 40 analyzed games.')
   assert.deepEqual(habits([checked('fork'), checked('loose'), checked('loose')])[0], { lesson: 'loose', n: 2 })
   assert.equal(pace([checked('fork', { short: [10, 2] }), checked('fork', { short: [20, 1] })]).short.every, 10)
 })

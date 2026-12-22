@@ -14,12 +14,13 @@ const ENOUGH = 0.3 // in pawns: anything smaller isn't worth naming
 function level(good, bad) {
   const calm = step => !inCheck(step.after) && pending(step.after) < 1
   const most = Math.min(good.length, bad.length, 8)
-  for (let n = most; n > 1; n--) if (calm(good[n - 1]) && calm(bad[n - 1])) return [good[n - 1].after, bad[n - 1].after]
+  for (let n = most; n > 1; n--) if (calm(good[n - 1]) && calm(bad[n - 1])) return [good[n - 1].after, bad[n - 1].after, n]
 }
 
+// Gives the reasons, and how many moves into the lines you have to go to see them.
 export function reasons(good, bad, me) {
-  const [g, b] = level(good, bad) || []
-  if (!g) return []
+  const [g, b, far] = level(good, bad) || []
+  if (!g) return [[], 0]
   const found = []
   for (const [side, sign] of [[me, 1], [other(me), -1]]) {
     const inGood = count(g, side), inBad = count(b, side)
@@ -29,7 +30,7 @@ export function reasons(good, bad, me) {
       if (told) found.push({ key, size, mine: side === me, ...told })
     }
   }
-  return found.sort((x, y) => y.size - x.size)
+  return [found.sort((x, y) => y.size - x.size), far]
 }
 
 const fresh = (now, then) => now.filter(sq => !then.includes(sq))
@@ -43,7 +44,7 @@ const SAY = {
   exposed: ({ b, g, side, mine }) => {
     const pos = mine ? b : g, king = kingSquare(pos, side), home = king === (side === 'w' ? 4 : 60)
     return mine
-      ? { text: home ? 'Your king is still in the middle. In the better line it’s already safe.' : `Your king ends up on ${name(king)}, out in the open. The better line keeps it tucked away.`, look: 'A king in the middle with the queens still on. That’s the time to castle before anything else.' }
+      ? { lesson: home ? 'castle' : 'king', text: home ? 'Your king is still in the middle. In the better line it’s already safe.' : `Your king ends up on ${name(king)}, out in the open. The better line keeps it tucked away.`, look: home ? 'A king in the middle with the queens still on. That’s the time to castle before anything else.' : 'Your king’s last safe square. With queens on the board, every step forward gives them a new check.' }
       : { text: `It lets their king get to safety. The better line ${home ? 'keeps it in the middle' : 'drags it out into the open'}.`, look: 'Their king stuck in the middle. Open lines toward it while it’s there, before it gets away.' }
   },
   cover: ({ mine, good, bad }) => mine

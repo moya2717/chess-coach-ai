@@ -2,10 +2,11 @@
 import { START, parseFen, toFen, play, fromSan, fromUci, toSan, toUci, legalMoves } from './chess.js'
 import { unpack } from './pgn.js'
 import { Engine, chance } from './engine.js'
-import { LESSONS, spoken } from './explain.js'
+import { spoken } from './explain.js'
+import { LESSONS } from './habits.js'
 import { review, study, complete, single, weigh, verdict, coach, positions } from './review.js'
 import { history, nothing, pasted, outcome } from './games.js'
-import { library, analyze, stop, first as ahead, left, fresh } from './library.js'
+import { library, analyze, stop, first as ahead, left, fresh, reword } from './library.js'
 import * as stats from './stats.js'
 import * as lessons from './lessons.js'
 import { planAt, plansAfter } from './plans.js'
@@ -228,7 +229,7 @@ async function open(id) {
   game.review.moments.length ? walk(game) : wholeGame(game)
 }
 
-function walk(game, i = 0, own = 0) {
+function walk(game, i = 0, own = 0, said = new Set()) {
   const { moments } = game.review, past = i ? '' : stats.context(game, store.games())
   if (i === moments.length) return summary(game, own)
   const moment = moments[i]
@@ -237,7 +238,7 @@ function walk(game, i = 0, own = 0) {
     game, moment, id: `${game.id}#${moment.ply}`,
     label: `Moment ${i + 1} of ${moments.length}`, past,
     next: i + 1 < moments.length ? 'Next moment' : 'Finish',
-    done: right => walk(game, i + 1, own + right),
+    said, done: right => walk(game, i + 1, own + right, said),
   })
 }
 
@@ -265,7 +266,8 @@ ${game.review.moments.map((m, i) => { const { played, best, line } = coach(m); r
 }
 
 // One position to solve. Used by a review and by practice.
-async function lesson(el, { game, moment, id, label, past, next, done }) {
+// said: the habits this sitting already spelled out, so each one is told once.
+async function lesson(el, { game, moment, id, label, past, next, said, done }) {
   let alive = true
   leave = () => (alive = false)
   if (!moment.full) {
@@ -320,7 +322,8 @@ async function lesson(el, { game, moment, id, label, past, next, done }) {
     store.answered(id, right)
     const after = play(before, move), { more } = told
     board.show(after, { last: move, trail: { moves: [move], kind: 'good' } })
-    const { title, habit } = LESSONS[told.lesson]
+    const { title, habit } = LESSONS[told.lesson], heard = said.has(told.lesson)
+    said.add(told.lesson)
     words.innerHTML = `
       ${praise ? `<p class="hit">${praise}</p>` : ''}
       <p><b>What went wrong.</b> ${esc(told.wrong)}</p>
@@ -333,7 +336,7 @@ async function lesson(el, { game, moment, id, label, past, next, done }) {
         <p><b>The difference.</b> ${esc(more.gap)}</p>
         ${more.also.length ? `<p><b>Also good.</b> ${more.also.map(esc).join(' or ')}.</p>` : ''}
       </details>
-      <section class="habit"><h2>What to look for</h2><p>${esc(more.look)}</p><p class="fine"><b>${title}.</b> ${habit} ${esc(stats.repeats(told.lesson, store.games()))}</p></section>
+      <section class="habit"><h2>What to look for</h2><p>${esc(more.look)}</p><p class="fine"><b>${title}.</b> ${heard ? 'The same habit as one you just looked at.' : habit} ${esc(stats.repeats(told.lesson, store.games()))}</p></section>
       <button class="main">${next}</button>`
     words.querySelector('.main').onclick = () => done(right ? 1 : 0)
     words.querySelectorAll('[data-line]').forEach(b => (b.onclick = () => playOut(b.dataset.line)))
@@ -409,7 +412,7 @@ function wholeGame(game) {
 
 // ---- Practice ----
 
-function practice(count = 0) {
+function practice(count = 0, said) {
   const queue = store.due(), all = store.cards()
   if (!queue.length) {
     const next = all.map(({ card }) => card.due).sort()[0]
@@ -417,12 +420,12 @@ function practice(count = 0) {
       <p>${next ? `The next one comes back ${day(next + 'T12:00')}. Positions return just before you’d forget them.` : 'Review a game first. The moves you got wrong come back here until you know them.'}</p>
       <button class="main" data-do="learn">Back to Learn</button></section>`)
   }
-  drill(queue, () => practice(count + 1))
+  drill(queue, (_, said) => practice(count + 1, said), said)
 }
 
-function drill([{ id, game, moment }, ...rest], then) {
+function drill([{ id, game, moment }, ...rest], then, said = new Set()) {
   draw('learn', '<button class="back" data-do="learn">Stop for now</button><div class="lesson"></div>')
-  lesson($('.lesson'), { game, moment, id, label: `${many(rest.length + 1, 'position')} left`, next: rest.length ? 'Next position' : 'Finish', done: () => then(rest) })
+  lesson($('.lesson'), { game, moment, id, label: `${many(rest.length + 1, 'position')} left`, next: rest.length ? 'Next position' : 'Finish', said, done: () => then(rest, said) })
 }
 
 // ---- Learn ----
@@ -474,7 +477,7 @@ function solving(spots, back) {
     leave = () => (here = false)
     const ready = []
     try { for (const one of some) ready.push(await toSolve(one)) } catch (error) { started = null; return here && learn(error.message) }
-    const next = rest => (rest.length ? drill(rest, next) : back())
+    const next = (rest, said) => (rest.length ? drill(rest, next, said) : back())
     if (here) next(ready)
   }
   main.querySelectorAll('[data-spot]').forEach(b => (b.onclick = () => go([spots[b.dataset.spot]])))
@@ -804,7 +807,7 @@ document.addEventListener('change', async e => {
   if (!file) return
   const text = await file.text()
   if (e.target.id === 'pgn-file') return readPaste(text)
-  try { you(await store.restore(text) ? 'Your backup is back.' : 'There wasn’t room to keep that backup.') }
+  try { you(await store.restore(text) ? 'Your backup is back.' : 'There wasn’t room to keep that backup.'); reword() }
   catch { you('That file isn’t a Chess Coach backup.') }
 })
 
@@ -812,5 +815,6 @@ if (location.protocol === 'https:') navigator.serviceWorker?.register('sw.js').c
 navigator.storage?.persist?.().catch(() => {})
 await store.load()
 showGames()
+reword()
 if (Object.values(data.history).some(site => !site.whole)) bringIn({ ...data.names })
 if (data.auto && left().length) analyzeAll()
