@@ -7,9 +7,8 @@ import { phase } from './position.js'
 
 // How hard to look: at every move first, then closely at the ones that seem to have cost
 // something. LIGHT goes through years of games, DEEP at the one you open.
-export const DEEP = { first: 40000, close: 250000, moves: 6 }
-export const LIGHT = { first: 15000, close: 100000, moves: 5 }
-const GLANCE = { nodes: 60000 }
+export const DEEP = { first: 40000, close: 250000, moves: 6, glance: 60000 }
+export const LIGHT = { first: 15000, close: 100000, moves: 5, glance: 25000 }
 const LONG = 16      // moves kept of each line
 export const VERSION = 2
 const SUSPECT = 5    // a first look is rough, so anything past this gets a closer one
@@ -60,7 +59,7 @@ export async function review(game, color, engine, { tick = () => {}, light = fal
   const moments = []
   for (const [n, { i, move, weighed }] of costly.sort((a, b) => b.weighed.drop - a.weighed.drop).entries()) {
     if (n >= KEEP && !also.includes(i)) continue
-    const moment = light ? sketch(all[i], move, weighed) : await detail(engine, all[i], move, weighed)
+    const moment = await detail(engine, all[i], move, weighed, effort)
     moments.push({ ...moment, lesson: coach(moment).lesson, ply: i, seconds: seconds(game, i) })
   }
 
@@ -98,18 +97,12 @@ async function weigh(engine, before, move, nodes = DEEP.close) {
   return { options, reply, drop: best.pv[0] === toUci(move) ? 0 : Math.max(0, Math.round(chance(best) - (100 - chance(reply)))) }
 }
 
-const sketch = (before, move, { options: [best, ...others], reply, drop }) => ({
-  fen: toFen(before), uci: toUci(move), drop, phase: phase(before),
-  good: [best, ...others.filter(o => chance(best) - chance(o) < 5)].map(o => o.pv[0]),
-  found: { best: brief(best), reply: brief(reply) },
-})
-
 // Only what the engine found is kept. The words are made when you read them.
-async function detail(engine, before, move, { options, reply, drop }) {
+async function detail(engine, before, move, { options, reply, drop }, effort = DEEP) {
   const [best] = options, after = play(before, move), answered = pv => follow(after, pv)[0]?.after
-  const line = { best: await further(engine, before, best), reply: await further(engine, after, reply) }
+  const line = { best: await further(engine, before, best, effort), reply: await further(engine, after, reply, effort) }
   return {
-    full: true,
+    full: effort === DEEP,
     fen: toFen(before),
     uci: toUci(move),
     drop,
@@ -117,10 +110,10 @@ async function detail(engine, before, move, { options, reply, drop }) {
     good: options.filter(o => chance(best) - chance(o) < 5 && !(best.mate > 0 && !(o.mate > 0))).map(o => o.pv[0]),
     found: {
       best: brief({ ...best, pv: line.best }), reply: brief({ ...reply, pv: line.reply }),
-      back: await takingBack(engine, follow(after, line.reply)),    // why you can't simply take back
-      threat: await skipped(engine, before),                        // what they threatened before you moved
-      sting: await skipped(engine, answered(line.reply)),           // what their answer threatens
-      point: await skipped(engine, follow(before, line.best)[0].after), // what the better move threatens
+      back: await takingBack(engine, follow(after, line.reply), effort),    // why you can't simply take back
+      threat: await skipped(engine, before, effort),                        // what they threatened before you moved
+      sting: await skipped(engine, answered(line.reply), effort),           // what their answer threatens
+      point: await skipped(engine, follow(before, line.best)[0].after, effort), // what the better move threatens
     },
   }
 }
@@ -128,27 +121,27 @@ async function detail(engine, before, move, { options, reply, drop }) {
 const brief = ({ cp, mate, pv }) => ({ cp, mate, pv: pv.slice(0, LONG) })
 
 // When they take something and the engine doesn't take back, the reason is worth knowing.
-async function takingBack(engine, [first, second]) {
+async function takingBack(engine, [first, second], { glance }) {
   const natural = first?.move.captured && takeBack(first.after, first.move.to)
   if (!natural || second?.move.to === natural.to) return
   const next = play(first.after, natural)
-  if (legalMoves(next).length) return { uci: toUci(natural), ...brief((await engine.look(toFen(next), GLANCE))[0]) }
+  if (legalMoves(next).length) return { uci: toUci(natural), ...brief((await engine.look(toFen(next), { nodes: glance }))[0]) }
 }
 
 // What a side would do if the other one skipped a turn. That's what a threat is.
-async function skipped(engine, pos) {
+async function skipped(engine, pos, { glance }) {
   if (!pos || inCheck(pos) || !legalMoves(pos).length || !legalMoves(pass(pos)).length) return
-  return brief((await engine.look(toFen(pass(pos)), GLANCE))[0])
+  return brief((await engine.look(toFen(pass(pos)), { nodes: glance }))[0])
 }
 
 // Plays a line on until the board shows what the score says, so a claimed win is one you can see.
-async function further(engine, pos, { cp, mate, pv }) {
+async function further(engine, pos, { cp, mate, pv }, { close }) {
   const me = pos.turn, says = Math.max(-9, Math.min(9, cp / 100))
   while (pv.length && pv.length < LONG) {
     const steps = follow(pos, pv, LONG), end = steps.at(-1)?.after
     if (!end || !legalMoves(end).length) break
     if (mate === undefined && steps.length >= 6 && Math.abs(points(settle(steps), me) - says) < 2) break
-    const [more] = await engine.look(toFen(end), { nodes: DEEP.close / 2 })
+    const [more] = await engine.look(toFen(end), { nodes: close / 2 })
     if (!more?.pv.length) break
     pv = [...pv, ...more.pv]
   }

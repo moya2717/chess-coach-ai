@@ -9,7 +9,7 @@ const HANDS = Math.max(1, Math.min(6, Math.floor((navigator.hardwareConcurrency 
 
 export const fresh = game => game.review?.version === VERSION
 export const left = () => store.games().filter(game => !fresh(game))
-export const library = { running: false, done: 0, seconds: 0 }
+export const library = { running: null, done: 0, seconds: 0 }
 
 let holds = 0, resume = []
 // While you review a game yourself, the library waits.
@@ -24,14 +24,15 @@ const stayAwake = async () => { try { awake = await navigator.wakeLock?.request(
 document.addEventListener('visibilitychange', () => { if (library.running && document.visibilityState === 'visible') stayAwake() })
 
 export function stop() {
-  library.running = false
+  library.running = null
   awake?.release().catch(() => {})
   awake = null
 }
 
 export async function analyze(tell) {
   if (library.running) return
-  Object.assign(library, { running: true, done: 0, seconds: 0 })
+  const run = {} // pausing and carrying on starts a new one, and the old one lets go
+  Object.assign(library, { running: run, done: 0, seconds: 0 })
   stayAwake()
   tell()
   const taken = new Set(), began = Date.now()
@@ -39,7 +40,7 @@ export async function analyze(tell) {
   const work = async () => {
     const engine = Engine.start(), patient = { look: async (...asked) => { await turn(); return engine.look(...asked) } }
     try {
-      for (let game; library.running && (game = next());) {
+      for (let game; library.running === run && (game = next());) {
         taken.add(game.id)
         const found = await review(store.replay(game), game.color, patient, { light: true, also: store.practiced(game) })
         if (!store.data.games[game.id] || fresh(game)) continue
@@ -50,5 +51,5 @@ export async function analyze(tell) {
       }
     } finally { engine.quit() }
   }
-  try { await Promise.all(Array.from({ length: HANDS }, work)) } finally { stop(); tell() }
+  try { await Promise.all(Array.from({ length: HANDS }, work)) } finally { if (library.running === run) stop(); tell() }
 }

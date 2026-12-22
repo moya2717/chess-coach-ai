@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { context, family, groups, habits, pace, repeats, score } from '../js/stats.js'
+import { context, family, insights, groups, habits, pace, repeats, score } from '../js/stats.js'
 
 let at = 0
 const game = (result, more = {}) => ({ at: at++, color: 'w', result, opening: 'Italian Game Giuoco Piano', ...more })
@@ -28,4 +28,17 @@ test('says nothing about habits until there is enough to go on', () => {
   assert.equal(repeats('fork', Array.from({ length: 12 }, (_, i) => checked(i % 3 ? 'loose' : 'fork'))), 'This kind of mistake shows up in 4 of your 12 analyzed games.')
   assert.deepEqual(habits([checked('fork'), checked('loose'), checked('loose')])[0], { lesson: 'loose', n: 2 })
   assert.equal(pace([checked('fork', { short: [10, 2] }), checked('fork', { short: [20, 1] })]).short.every, 10)
+})
+
+test('only speaks up about an opening when the gap is too big to be luck', () => {
+  const many = (n, result, opening) => Array.from({ length: n }, () => game(result, { opening }))
+  const even = [...many(20, '1-0', 'Italian Game'), ...many(20, '0-1', 'Italian Game'), ...many(8, '1-0', 'French Defense'), ...many(10, '0-1', 'French Defense')]
+  assert.deepEqual(insights(even), [])
+  const lopsided = [...many(40, '1-0', 'Italian Game'), ...many(20, '0-1', 'Italian Game'), ...many(5, '1-0', 'French Defense'), ...many(25, '0-1', 'French Defense')]
+  assert.match(insights(lopsided)[0], /The French Defense gives you the most trouble: 17% from 30 games, against your usual 50% as White/)
+})
+
+test('counts how often a winning position gets won', () => {
+  const ahead = result => game(result, { opening: '', review: { moments: [], chances: [...Array(20).fill(50), 95, 90] } })
+  assert.match(insights([...Array(12)].map(() => ahead('1-0')).concat([...Array(8)].map(() => ahead('0-1'))))[0], /in 20 of your analyzed games and won 12 of them. Slowing down/)
 })

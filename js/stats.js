@@ -58,3 +58,36 @@ export function repeats(lesson, games) {
   const seen = games.filter(g => g.review), hit = seen.filter(g => g.review.moments.some(m => m.lesson === lesson)).length
   return seen.length >= 10 && hit >= 3 ? `This kind of mistake shows up in ${hit} of your ${seen.length} analyzed games.` : ''
 }
+
+// What stands out over your whole history, in sentences. Each needs enough games, and a gap
+// too big to be luck, before it says anything.
+export function insights(games) {
+  return [...openings(games), winning(games), trend(games)].filter(Boolean)
+}
+
+const FEW = 15
+function openings(games) {
+  const found = ['w', 'b'].flatMap(color => {
+    const mine = games.filter(g => g.color === color), usual = score(mine).rate
+    return groups(mine, family, FEW).map(g => ({ ...g, as: color === 'w' ? 'White' : 'Black', usual, gap: g.rate - usual, luck: 50 / Math.sqrt(g.all) }))
+  }).filter(g => Math.abs(g.gap) >= Math.max(6, 1.7 * g.luck)).sort((a, b) => a.gap * a.all - b.gap * b.all)
+  const [worst] = found, best = found.at(-1)
+  const said = ({ name, as, rate, all, usual }) => `${rate}% from ${all} games, against your usual ${usual}% as ${as}.`
+  return [worst?.gap < 0 && `The ${worst.name} gives you the most trouble: ${said(worst)}`, best?.gap > 0 && `The ${best.name} is working for you: ${said(best)}`]
+}
+
+// How often a winning position ends in a win.
+function winning(games) {
+  const had = games.filter(({ review, color, result }) => result !== '*' && review?.chances.slice(10).some(c => (color === 'w' ? c : 100 - c) >= 85)), { won } = score(had)
+  return had.length >= FEW && `You had a winning position in ${had.length} of your analyzed games and won ${won} of them.${won / had.length < 0.75 ? ' Slowing down when you’re ahead would win you the most points.' : ''}`
+}
+
+// Costly moves in your latest games against the ones before.
+function trend(games) {
+  const seen = games.filter(g => g.review?.tally), half = Math.min(50, seen.length >> 1)
+  if (half < 20) return
+  const rate = part => { const { bad, moves } = Object.entries(pace(part)).filter(([key]) => !['short', 'enough'].includes(key)).reduce((sum, [, p]) => ({ bad: sum.bad + p.bad, moves: sum.moves + p.moves }), { bad: 0, moves: 0 }); return { every: moves / Math.max(1, bad), bad } }
+  const now = rate(seen.slice(0, half)), then = rate(seen.slice(half, half * 2))
+  if (Math.abs(now.every / then.every - 1) < 0.2 || Math.min(now.bad, then.bad) < 15) return
+  return `In your latest ${half} games you play a costly move every ${Math.round(now.every)} moves. In the ${half} before that it was every ${Math.round(then.every)}${now.every > then.every ? ', so you’re getting steadier' : ''}.`
+}

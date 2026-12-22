@@ -71,21 +71,22 @@ function working() {
   if (!el) return
   const all = store.games().length, rest = left().length, checked = all - rest
   const pace = library.done > 2 ? library.seconds / library.done : 0, time = pace && spell(pace * rest)
-  el.innerHTML = bringing
-    ? `<section class="bulk"><p><b>Bringing in your history.</b> ${many(all, 'game')} so far${bringing.back ? `, back to ${month(bringing.back)}` : ''}.${bringing.waiting ? ' The site asked for a short break, so this waits a minute.' : ''}</p>
+  const coming = bringing && `<section class="bulk"><p><b>Bringing in your history.</b> ${many(all, 'game')} so far${bringing.back ? `, back to ${month(bringing.back)}` : ''}.${bringing.waiting ? ' The site asked for a short break, so this waits a minute.' : ''}</p>
       <progress ${bringing.part ? `max="1" value="${bringing.part}"` : ''}></progress><button data-do="halt">Stop for now</button></section>`
-    : library.running
+  const looking = library.running
     ? `<section class="bulk"><p><b>Analyzing your games.</b> ${checked} of ${all} done${time ? `, ${time} to go` : ''}. Keep the app open. If you close it, it carries on from here next time.</p>
       <progress max="${all}" value="${checked}"></progress><button data-do="stop">Pause</button></section>`
-    : rest > 1 && all > 1
-    ? `<section class="bulk"><p><b>${checked ? `${checked} of ${all} games analyzed.` : `Analyze all ${all} games once.`}</b> ${checked ? '' : 'Then the app knows what you repeat. '}After that, only new games need it. It works while the app is open, so plug in your phone first.</p>
+    : rest > 1 && !bringing
+    ? `<section class="bulk"><p>${checked ? `<b>${checked} of ${all} games analyzed.</b> Once they’re all done, only new games need it.` : `<b>Analyze all ${all} games once.</b> Then the app knows what you repeat, and only new games need it.`} It works while the app is open, so plug in your phone first.</p>
       <button class="main" data-do="analyze">${checked ? 'Carry on' : 'Analyze my games'}</button></section>` : ''
+  el.innerHTML = (coming || '') + looking
 }
 
 const month = at => new Date(at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
 const spell = seconds => (seconds < 90 ? 'about a minute' : seconds < 5400 ? `about ${Math.round(seconds / 60)} minutes` : `about ${Math.round(seconds / 3600)} hours`)
 
 async function analyzeAll() {
+  if (library.running) return
   data.auto = true
   store.save()
   try { await analyze(refresh) } catch (error) { if ($('.working')) showGames(error.message) }
@@ -148,6 +149,7 @@ async function bringIn(names) {
         Object.assign(work, { part, back: Math.min(...found.map(g => g.at)), waiting: false })
         if (button?.isConnected) showGames()
         working()
+        if (data.auto) analyzeAll()
         if (work.stopped) break
       }
       if (!any) throw nothing(site, name)
@@ -436,7 +438,7 @@ const RECENT = 100 // analyzed games that say what you're like now
 function you(note = '') {
   const all = store.games(), games = all.filter(g => g.review), lately = games.slice(0, RECENT)
   const habits = stats.habits(lately), top = habits.find(({ lesson, n }) => lesson !== 'quiet' && n > 1), ready = top ? material(top.lesson).length : 0
-  const samples = all.some(isSample), quick = lately.flatMap(g => g.review.moments).filter(m => m.seconds !== undefined), rushed = quick.filter(m => m.seconds <= 5).length
+  const insights = stats.insights(all), samples = all.some(isSample), quick = lately.flatMap(g => g.review.moments).filter(m => m.seconds !== undefined), rushed = quick.filter(m => m.seconds <= 5).length
   draw('you', `
     <section class="lead">${top ? `<h1>Work on this first: ${LESSONS[top.lesson].title.toLowerCase()}</h1><p>${LESSONS[top.lesson].habit}</p>
         ${ready ? `<button class="main" data-do="focus" data-lesson="${top.lesson}">Practice ${many(Math.min(FIVE, ready), 'position')} from your games</button>` : ''}`
@@ -444,6 +446,7 @@ function you(note = '') {
     ${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}
     <div class="working"></div>
     <div class="numbers">
+    ${insights.length ? `<h2>What your games say</h2><ul class="says">${insights.map(line => `<li>${esc(line)}</li>`).join('')}</ul>` : ''}
     ${habits.length ? `<h2>What costs you games</h2>
       <ul class="bars">${habits.slice(0, 6).map(({ lesson, n }) => `<li><span>${LESSONS[lesson].title}</span><b>${n}</b><i style="width:${(n / habits[0].n) * 100}%"></i></li>`).join('')}</ul>
       <p class="fine">Your costliest moves in ${lately.length < games.length ? `your latest ${lately.length} of ${games.length}` : many(lately.length, 'analyzed game')}${lately.length < games.length ? ' analyzed games' : ''}.</p>` : ''}
@@ -544,4 +547,4 @@ navigator.storage?.persist?.().catch(() => {})
 await store.load()
 showGames()
 if (Object.values(data.history).some(site => !site.whole)) bringIn({ ...data.names })
-else if (data.auto && left().length) analyzeAll()
+if (data.auto && left().length) analyzeAll()
