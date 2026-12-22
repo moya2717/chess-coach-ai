@@ -70,7 +70,7 @@ function working() {
   const el = $('.working')
   if (!el) return
   const all = store.games().length, rest = left().length, checked = all - rest
-  const pace = library.done > 2 ? library.seconds / library.done : 0, time = pace && spell(pace * rest)
+  const time = !bringing && library.pace && spell(library.pace * rest)
   const coming = bringing && `<section class="bulk"><p><b>Bringing in your history.</b> ${many(all, 'game')} so far${bringing.back ? `, back to ${month(bringing.back)}` : ''}.${bringing.waiting ? ' The site asked for a short break, so this waits a minute.' : ''}</p>
       <progress ${bringing.part ? `max="1" value="${bringing.part}"` : ''}></progress><button data-do="halt">Stop for now</button></section>`
   const looking = library.running
@@ -161,7 +161,7 @@ async function bringIn(names) {
   const fresh = store.games().length - before
   if (!store.games().length) return welcome(failed, names)
   if ($('.name') && failed && !fresh) return addGames(failed, names)
-  if ($('.working')) showGames([fresh ? `${many(fresh, 'new game')} added.` : failed ? '' : 'No new games since last time.', failed].filter(Boolean).join(' '))
+  if ($('.working')) ($('.numbers') ? you : showGames)([fresh ? `${many(fresh, 'new game')} added.` : failed ? '' : 'No new games since last time.', failed].filter(Boolean).join(' '))
   if (data.auto && left().length) analyzeAll()
 }
 

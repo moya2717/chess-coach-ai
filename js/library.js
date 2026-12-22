@@ -9,7 +9,7 @@ const HANDS = Math.max(1, Math.min(6, Math.floor((navigator.hardwareConcurrency 
 
 export const fresh = game => game.review?.version === VERSION
 export const left = () => store.games().filter(game => !fresh(game))
-export const library = { running: null, done: 0, seconds: 0 }
+export const library = { running: null, pace: 0 } // pace: seconds a game has been taking lately
 
 let holds = 0, resume = []
 // While you review a game yourself, the library waits.
@@ -32,10 +32,10 @@ export function stop() {
 export async function analyze(tell) {
   if (library.running) return
   const run = {} // pausing and carrying on starts a new one, and the old one lets go
-  Object.assign(library, { running: run, done: 0, seconds: 0 })
+  Object.assign(library, { running: run, pace: 0 })
   stayAwake()
   tell()
-  const taken = new Set(), began = Date.now()
+  const taken = new Set(), saved = []
   const next = () => left().find(game => !taken.has(game.id))
   const work = async () => {
     const engine = Engine.start(), patient = { look: async (...asked) => { await turn(); return engine.look(...asked) } }
@@ -45,8 +45,8 @@ export async function analyze(tell) {
         const found = await review(store.replay(game), game.color, patient, { light: true, also: store.practiced(game) })
         if (!store.data.games[game.id] || fresh(game)) continue
         if (!await store.keepReview(game, found, false)) throw new Error('This device has no room left to save more.')
-        library.done++
-        library.seconds = (Date.now() - began) / 1000
+        if (saved.push(Date.now()) > 30) saved.shift()
+        if (saved.length > 3) library.pace = (saved.at(-1) - saved[0]) / 1000 / (saved.length - 1)
         tell()
       }
     } finally { engine.quit() }
