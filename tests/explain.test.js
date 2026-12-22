@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { parseFen, fromUci } from '../js/chess.js'
 import { explain } from '../js/explain.js'
 
-const told = (fen, played, best, reply) => {
+const told = (fen, played, best, reply, more = {}) => {
   const before = parseFen(fen)
-  return explain({ before, move: fromUci(before, played), best: { cp: 0, ...best }, reply: { cp: 0, ...reply } })
+  return explain({ before, move: fromUci(before, played), best: { cp: 0, ...best }, reply: { cp: 0, ...reply }, ...more })
 }
 
 test('a piece put where it can be taken', () => {
@@ -45,10 +45,40 @@ test('checkmates come before everything else', () => {
   assert.equal(wrong, 'Nf6 allows Qxf7#, and that’s checkmate.')
 })
 
-test('a pawn pulled away from the king', () => {
-  const { lesson, better } = told('r1r4k/3nq2b/1pp4p/p2pPp2/N3n3/P3Pp1P/1P4P1/R1RQBBK1 w - - 0 25', 'g2f3', { pv: ['d1f3'] }, { pv: ['c8g8'] })
-  assert.equal(lesson, 'king')
-  assert.equal(better, 'Qxf3 was stronger: it keeps your king covered.')
+test('says why you can’t simply take back', () => {
+  const { lesson, wrong, more } = told('rn1qkbnr/pp1b1ppp/4p3/1Bpp4/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 2 5', 'd2d3',
+    { cp: 100, pv: ['b5d7', 'd8d7', 'e4d5', 'e6d5'] }, { cp: 290, pv: ['d7b5', 'c1g5', 'd8b6', 'e4d5', 'e6d5', 'c3b5', 'b6b5'] }, { back: { uci: 'c3b5', cp: 290, pv: ['d8a5', 'c2c3', 'a5b5'] } })
+  assert.equal(lesson, 'tactic')
+  assert.match(wrong, /You can’t take back with Nxb5, because of Qa5\+, winning a knight/)
+  assert.match(more.look, /A guard that isn’t really guarding/)
+})
+
+test('a piece that was already under attack', () => {
+  const { lesson, wrong } = told('6k1/5p1p/6p1/8/7b/5N2/5PPP/6K1 b - - 0 1', 'h7h5', { pv: ['h4f6'] }, { cp: 300, pv: ['f3h4'] })
+  assert.equal(lesson, 'loose')
+  assert.match(wrong, /was already under attack/)
+})
+
+test('names what they were threatening, and only when they were', () => {
+  const fen = 'r1bqkb1r/pppp1ppp/2n2n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - 5 4'
+  const lines = [{ cp: 0, pv: ['d7d5', 'e4d5', 'c6a5'] }, { cp: 300, pv: ['g5f7', 'e8f7'] }]
+  assert.match(told(fen, 'a7a6', ...lines, { threat: { cp: 300, pv: ['g5f7', 'd8e7', 'f7h8'] } }).more.first, /They were threatening Nxf7, winning a rook and a pawn/)
+  assert.match(told(fen, 'a7a6', ...lines, { threat: { cp: 20, pv: ['d2d3', 'd7d6'] } }).more.first, /weren’t threatening to win anything/)
+})
+
+test('calls a stalemate a draw', () => {
+  const { lesson, wrong } = told('7k/8/5K2/8/8/8/8/6Q1 w - - 0 1', 'g1g6', { mate: 1, pv: ['g1g7'] }, { cp: 0, pv: [] })
+  assert.equal(lesson, 'stalemate')
+  assert.match(wrong, /is stalemate/)
+})
+
+test('puts both lines side by side, each with where it ends', () => {
+  const { more } = told('1r3rk1/p4pp1/4pn1p/1PRpq3/8/4P3/P4PPP/3Q1RK1 b - - 0 18', 'f6g4', { cp: 590, pv: ['f6e4', 'd1c2', 'e4c5', 'c2c5'] }, { cp: 0, pv: ['d1g4', 'f8c8', 'g4b4'] })
+  assert.deepEqual(more.mine.steps.map(s => s.san), ['Ng4', 'Qxg4', 'Rfc8', 'Qb4'])
+  assert.equal(more.mine.steps[1].note, 'takes your knight')
+  assert.equal(more.mine.end, 'You lose a knight, and you’re level.')
+  assert.equal(more.best.end, 'You win a rook for a knight, and you’re up a rook.')
+  assert.ok(more.best.chance > more.mine.chance)
 })
 
 test('does not invent a tactic when there is none', () => {

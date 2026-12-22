@@ -74,6 +74,24 @@ export function attackers({ board }, sq, color) {
   return found
 }
 
+// Every square the piece on sq bears on, pinned or not.
+export function reach({ board }, sq) {
+  const piece = board[sq], type = piece.toLowerCase(), found = []
+  if (type === 'p') return [-1, 1].map(df => step(sq, [df, piece === 'P' ? 1 : -1])).filter(to => to >= 0)
+  for (const d of type === 'n' ? KNIGHT : SLIDES[type] || ALL) {
+    let to = step(sq, d)
+    while (to >= 0) {
+      found.push(to)
+      if (board[to] || type === 'n' || type === 'k') break
+      to = step(to, d)
+    }
+  }
+  return found
+}
+
+// The same position with the other side to move, as if you had skipped your turn.
+export const pass = pos => ({ ...pos, turn: other(pos.turn), ep: -1 })
+
 export const kingSquare = (pos, color) => pos.board.indexOf(paint('k', color))
 export const inCheck = (pos, color = pos.turn) => attackers(pos, kingSquare(pos, color), other(color)).length > 0
 

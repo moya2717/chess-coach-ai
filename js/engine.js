@@ -18,6 +18,8 @@ export class Engine {
     return new Engine(new Worker(url))
   }
 
+  quit() { this.port.terminate?.() }
+
   look(fen, { nodes = 40000, lines = 1 } = {}) {
     const turn = this.queue.then(() => this.ready).then(async () => {
       this.lines = []
