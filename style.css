@@ -190,8 +190,9 @@ svg .cross { fill: none; stroke-width: 3 }
 .why summary::-webkit-details-marker { display: none }
 .why summary::after { content: '+'; font-size: 1.4em; line-height: 1; color: var(--soft) }
 .why[open] summary::after { content: '–' }
-.lesson:has(.why[open]) .slot { position: sticky; z-index: 2; top: env(safe-area-inset-top); width: min(100% + 16px, 46dvh); margin: 0 auto; background: var(--bg); box-shadow: 0 0 0 8px var(--bg) }
-.line { border-left: 4px solid var(--bad); padding: 2px 0 2px 14px; margin: 18px 0 }
+.lesson:has(.why[open]) .slot { position: sticky; z-index: 2; top: env(safe-area-inset-top); width: min(100% + 16px, 46dvh); margin: 0 auto; box-shadow: 0 0 0 100vmax var(--bg); clip-path: inset(-10px -100vmax) }
+/* Lands under the board, which stays on top while you compare. */
+.line { scroll-margin-top: calc(min(100vw, 46dvh) + 28px); border-left: 4px solid var(--bad); padding: 2px 0 2px 14px; margin: 18px 0 }
 .line.best { border-color: var(--good) }
 .line h3 { font-size: 17px; margin: 0 0 8px; display: flex; justify-content: space-between; gap: 12px }
 .line h3 span { color: var(--soft); font-weight: 500; font-size: 15px; white-space: nowrap }

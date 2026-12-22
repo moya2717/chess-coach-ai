@@ -152,6 +152,7 @@ async function bringIn(names) {
       }
       if (!any) throw nothing(site, name)
     } catch (error) { failed = error.message }
+    if (work.stopped) break
   }
   bringing = null
   store.save()
@@ -355,7 +356,7 @@ async function lesson(el, { game, moment, id, label, past, next, done }) {
     const mine = ++run, { steps } = told.more[which]
     words.querySelector('.why').open = true
     board.show(before, { arrows: [{ ...steps[0].move, kind: which === 'best' ? 'good' : 'bad' }] })
-    words.querySelector(`.line.${which}`).scrollIntoView({ block: 'center', behavior: 'smooth' })
+    words.querySelector(`.line.${which}`).scrollIntoView({ block: 'start', behavior: 'smooth' })
     for (const i of steps.keys()) {
       await wait(i ? 1500 : 1000)
       if (!alive || mine !== run) return

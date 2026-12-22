@@ -5,15 +5,15 @@ import { explain } from './explain.js'
 import { follow, settle, points, takeBack } from './lines.js'
 import { phase } from './position.js'
 
-export const QUICK = { nodes: 40000 }
-export const CAREFUL = { nodes: 250000 }
+// How hard to look: at every move first, then closely at the ones that seem to have cost
+// something. LIGHT goes through years of games, DEEP at the one you open.
+export const DEEP = { first: 40000, close: 250000, moves: 6 }
+export const LIGHT = { first: 15000, close: 100000, moves: 5 }
 const GLANCE = { nodes: 60000 }
 const LONG = 16      // moves kept of each line
 export const VERSION = 2
-export const LIGHT = { nodes: 40000 }
 const SUSPECT = 5    // a first look is rough, so anything past this gets a closer one
 const KEEP = 3       // moments to learn from in a game
-const CONSIDER = 6   // the worst moves, looked at closely to find them
 const MARKS = [[15, 'blunder'], [10, 'mistake'], [5, 'slip']] // winning chances lost, in points of 100
 
 export const mark = drop => MARKS.find(([least]) => drop >= least)?.[1] || ''
@@ -33,10 +33,11 @@ export async function judge(engine, pos, how) {
 // light: only what the statistics need. The words get their full depth when you open the game.
 // also: moves you're already practicing, which stay in whatever this look says.
 export async function review(game, color, engine, { tick = () => {}, light = false, also = [] } = {}) {
+  const effort = light ? LIGHT : DEEP
   const all = positions(game)
   const looks = []
   for (const [i, pos] of all.entries()) {
-    looks.push(await judge(engine, pos, light ? LIGHT : QUICK))
+    looks.push(await judge(engine, pos, { nodes: effort.first }))
     tick((i + 1) / all.length)
   }
 
@@ -50,8 +51,8 @@ export async function review(game, color, engine, { tick = () => {}, light = fal
 
   const mine = drops.filter(({ i }) => all[i].turn === color), costly = []
   const suspects = mine.filter(({ i, drop }) => drop >= SUSPECT || also.includes(i)).sort((a, b) => b.drop - a.drop)
-  for (const { i } of suspects.filter(({ i }, n) => n < CONSIDER || also.includes(i))) {
-    const move = fromUci(all[i], game.moves[i].uci), weighed = await weigh(engine, all[i], move)
+  for (const { i } of suspects.filter(({ i }, n) => n < effort.moves || also.includes(i))) {
+    const move = fromUci(all[i], game.moves[i].uci), weighed = await weigh(engine, all[i], move, effort.close)
     if (mark(weighed.drop)) marks[i] = mark(weighed.drop)
     else delete marks[i]
     if (weighed.drop >= 8 || also.includes(i)) costly.push({ i, move, weighed })
@@ -91,9 +92,9 @@ function tally({ moves, tags }, all, marks, color) {
 // A careful look at one move: how much it cost, and the lines that show why.
 export const study = async (engine, before, move) => detail(engine, before, move, await weigh(engine, before, move))
 
-async function weigh(engine, before, move) {
-  const options = await engine.look(toFen(before), { ...CAREFUL, lines: 3 }), [best] = options
-  const reply = await judge(engine, play(before, move), CAREFUL)
+async function weigh(engine, before, move, nodes = DEEP.close) {
+  const options = await engine.look(toFen(before), { nodes, lines: 3 }), [best] = options
+  const reply = await judge(engine, play(before, move), { nodes })
   return { options, reply, drop: best.pv[0] === toUci(move) ? 0 : Math.max(0, Math.round(chance(best) - (100 - chance(reply)))) }
 }
 
@@ -147,7 +148,7 @@ async function further(engine, pos, { cp, mate, pv }) {
     const steps = follow(pos, pv, LONG), end = steps.at(-1)?.after
     if (!end || !legalMoves(end).length) break
     if (mate === undefined && steps.length >= 6 && Math.abs(points(settle(steps), me) - says) < 2) break
-    const [more] = await engine.look(toFen(end), { nodes: CAREFUL.nodes / 2 })
+    const [more] = await engine.look(toFen(end), { nodes: DEEP.close / 2 })
     if (!more?.pv.length) break
     pv = [...pv, ...more.pv]
   }
