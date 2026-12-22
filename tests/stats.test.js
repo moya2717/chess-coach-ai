@@ -12,7 +12,7 @@ test('counts results from your side', () => {
 test('puts lines of one opening together', () => {
   assert.equal(family({ opening: 'Italian Game Giuoco Piano' }), 'Italian Game')
   assert.equal(family({ opening: 'Queen\'s Pawn Game' }), 'Queens Pawn Game')
-  assert.equal(family({ opening: 'Closed Sicilian Defense Traditional' }), 'Sicilian Defense')
+  for (const opening of ['Closed Sicilian Defense Traditional', 'Alapin Sicilian', 'Sicilian']) assert.equal(family({ opening }), 'Sicilian Defense')
   assert.equal(family({ opening: '' }), '')
   assert.equal(groups([game('1-0'), game('1-0', { opening: 'Italian Game' })], family)[0].all, 2)
 })

@@ -2,9 +2,13 @@
 // go on, it says nothing.
 import { outcome } from './games.js'
 
-const tidy = text => text.replace(/[’']/g, '').replace(/^Closed (?=Sicilian)/, '')
-// "Italian Game Giuoco Piano" and "Italian Game" are one opening here. So are the Sicilians.
-export const family = ({ opening }) => /^.*?\b(Game|Defense|Defence|Opening|Gambit|Attack|System)\b/.exec(tidy(opening || ''))?.[0] || tidy(opening || '')
+const tidy = text => text.replace(/[’']/g, '')
+// "Italian Game Giuoco Piano" and "Italian Game" are one opening here, and so is every Sicilian.
+export function family({ opening }) {
+  const name = tidy(opening || '')
+  if (/\bSicilian\b/.test(name)) return 'Sicilian Defense'
+  return /^.*?\b(Game|Defense|Defence|Opening|Gambit|Attack|System)\b/.exec(name)?.[0] || name
+}
 
 export function score(games) {
   const n = how => games.filter(g => outcome(g) === how).length
