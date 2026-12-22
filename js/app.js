@@ -252,7 +252,7 @@ function lesson(el, { game, moment, id, label, next, done }) {
     const right = first && !hinted
     store.answered(id, right)
     const after = play(before, move)
-    board.show(after, { last: move })
+    board.show(after, { last: move, trail: { moves: [move], kind: 'good' } })
     const { title, habit } = LESSONS[moment.lesson]
     words.innerHTML = `
       ${praise ? `<p class="hit">${praise}</p>` : ''}
@@ -272,10 +272,10 @@ function lesson(el, { game, moment, id, label, next, done }) {
     const steps = which === 'best' ? follow(before, moment.pv.best) : [{ move: played, after: play(before, played) }, ...follow(play(before, played), moment.pv.reply)]
     board.show(before, { arrows: [{ ...(which === 'best' ? steps[0].move : played), kind: which === 'best' ? 'good' : 'bad' }] })
     el.scrollIntoView({ block: 'start', behavior: 'smooth' })
-    for (const { move, after } of steps) {
+    for (const [i, { move, after }] of steps.entries()) {
       await wait(1100)
       if (!alive || mine !== run) return
-      board.show(after, { last: move, slide: true })
+      board.show(after, { last: move, slide: true, trail: { moves: steps.slice(0, i + 1).map(s => s.move), kind: which === 'best' ? 'good' : 'bad' } })
     }
   }
 
@@ -285,14 +285,14 @@ function lesson(el, { game, moment, id, label, next, done }) {
 function wholeGame(game) {
   const pgn = parsePgn(game.pgn), all = positions(pgn), { review: r } = game
   const height = c => 100 - (game.color === 'w' ? c : 100 - c)
-  const path = r.chances.map((c, i) => `L${(i / (all.length - 1)) * 100} ${height(c)}`).join('')
+  const spots = r.chances.map((c, i) => `${(i / (all.length - 1)) * 100} ${height(c)}`), path = spots.join('L')
   let at = r.moments[0]?.ply + 1 || all.length - 1
   draw('games', `<button class="back" data-do="games">Games</button>
     <div class="place"><b>Against ${versus(game)}</b><span>Accuracy ${r.accuracy}</span></div>
     ${r.moments.length ? '' : '<p class="note">No costly mistakes in this one. Step through it if you like.</p>'}
     <div class="slot"></div>
     <div class="steps"><button data-step="-1" aria-label="Back one move">Back</button><output></output><button data-step="1" aria-label="Forward one move">Next</button></div>
-    <figure class="graph"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="M0 100${path}L100 100z"/><line class="mid" x1="0" x2="100" y1="50" y2="50"/><line class="now" y1="0" y2="100"/></svg>
+    <figure class="graph"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="M0 100L${path}L100 100z"/><line class="mid" x1="0" x2="100" y1="50" y2="50"/><path class="halo" d="M${path}"/><path class="trace" d="M${path}"/>${Object.entries(r.marks).map(([i, mark]) => `<path class="${mark}" d="M${spots[+i + 1]}h0"/>`).join('')}<line class="now" y1="0" y2="100"/></svg>
       <figcaption>Your chance of winning, move by move. Tap to jump.</figcaption></figure>
     <ol class="moves">${pgn.moves.map(({ san }, i) => `${i % 2 ? '' : `<li><span>${all[i].full}.</span>`}<button data-at="${i + 1}" class="${r.marks[i] || ''}">${san}</button>`).join('')}</ol>
     <div class="ways">${r.moments.length ? `<button data-do="again" data-id="${esc(game.id)}">Replay the ${many(r.moments.length, 'moment')}</button>` : ''}${copyButton(game)}</div>
@@ -302,8 +302,9 @@ function wholeGame(game) {
   const go = (to, slide) => {
     at = Math.max(0, Math.min(all.length - 1, to))
     const move = at ? fromUci(all[at - 1], pgn.moves[at - 1].uci) : null, moment = r.moments.find(m => m.ply === at - 1)
-    board.show(all[at], { last: move, slide })
-    $('output').innerHTML = at ? `<b>${pgn.moves[at - 1].san}</b> ${{ blunder: 'Big mistake', mistake: 'Mistake', slip: 'Small slip' }[r.marks[at - 1]] || ''}${moment ? `<span>${esc(moment.better)}</span>` : ''}` : 'The start'
+    const mark = r.marks[at - 1]
+    board.show(all[at], { last: move, slide, mark, trail: move && { moves: [move], kind: mark ? 'bad' : 'calm' } })
+    $('output').innerHTML = at ? `<b>${pgn.moves[at - 1].san}</b> ${{ blunder: 'Big mistake', mistake: 'Mistake', slip: 'Small slip' }[mark] || ''}${moment ? `<span>${esc(moment.better)}</span>` : ''}` : 'The start'
     $('.now').setAttribute('x1', (at / (all.length - 1)) * 100)
     $('.now').setAttribute('x2', (at / (all.length - 1)) * 100)
     main.querySelectorAll('.moves button').forEach(b => b.toggleAttribute('aria-current', +b.dataset.at === at))
