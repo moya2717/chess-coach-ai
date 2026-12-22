@@ -91,7 +91,7 @@ function tally({ moves, tags }, all, marks, color) {
 // A careful look at one move: how much it cost, and the lines that show why.
 export const study = async (engine, before, move) => detail(engine, before, move, await weigh(engine, before, move))
 
-async function weigh(engine, before, move, nodes = DEEP.close) {
+export async function weigh(engine, before, move, nodes = DEEP.close) {
   const options = await engine.look(toFen(before), { nodes, lines: 3 }), [best] = options
   const reply = await judge(engine, play(before, move), { nodes })
   return { options, reply, drop: best.pv[0] === toUci(move) ? 0 : Math.max(0, Math.round(chance(best) - (100 - chance(reply)))) }
@@ -162,6 +162,19 @@ export function coach({ fen, uci, good, found }) {
   const before = parseFen(fen)
   return explain({ before, move: fromUci(before, uci), ...found, reply: found.reply.pv.length ? found.reply : null,
     options: good.map(text => ({ san: toSan(before, fromUci(before, text)) })) })
+}
+
+// Any move of a game, looked at as closely as the ones a review picks.
+export async function single(engine, game, ply) {
+  const before = positions({ ...game, moves: game.moves.slice(0, ply) }).at(-1), found = await study(engine, before, fromUci(before, game.moves[ply].uci))
+  return { ...found, lesson: coach(found).lesson, ply, seconds: seconds(game, ply) }
+}
+
+// Whether a move from the opening is worth changing. Many roads lead to an even game, so
+// a small step down doesn't count unless it leaves you worse.
+export const verdict = ({ drop, uci, good, found }) => {
+  const left = 100 - chance(found.reply)
+  return drop < SUSPECT || good.includes(uci) ? 'good' : drop < 8 && left >= 45 ? 'playable' : 'wrong'
 }
 
 const accuracy = drop => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * drop) - 3.1669))

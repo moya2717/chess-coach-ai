@@ -7,22 +7,38 @@ import { phase, own, height } from './position.js'
 import { reasons } from './reasons.js'
 import { chance } from './engine.js'
 
+// Each kind of mistake: its name, the habit that prevents it, and how to train that habit.
 export const LESSONS = {
-  loose: { title: 'Pieces left hanging', habit: 'Before you let go of a piece, look at every capture they could make next.' },
-  greedy: { title: 'Free pieces you missed', habit: 'At the start of your turn, check every capture you have, even the ones that look odd.' },
-  fork: { title: 'Forks against you', habit: 'Look at where their knight or queen could land with check. Two targets on its path means trouble.' },
-  missedFork: { title: 'Forks you missed', habit: 'When two of their pieces are loose, look for one square that hits both.' },
-  mated: { title: 'Checkmates you allowed', habit: 'Check your king first: what checks do they have after your move?' },
-  missedMate: { title: 'Checkmates you missed', habit: 'When their king is short of squares, try every check before anything else.' },
-  tactic: { title: 'Threats you didn’t see', habit: 'Ask what their last move threatens before you start on your own idea.' },
-  stalemate: { title: 'Wins that ended in stalemate', habit: 'When you’re far ahead, check that they still have a legal move before you let go of the piece.' },
-  missedTactic: { title: 'Winning moves you missed', habit: 'Checks, captures, threats: run through all three, in that order, every turn.' },
-  bait: { title: 'Captures that cost more than they won', habit: 'After every capture you want to make, find their best answer before you take.' },
-  king: { title: 'Your king left open', habit: 'Leave the pawns in front of your king alone unless you’ve looked at every check it allows.' },
-  develop: { title: 'Pieces still at home', habit: 'In the opening, bring out a new piece with every move you can, then castle.' },
-  active: { title: 'Pieces with too little to do', habit: 'When nothing is under attack, find your piece with the fewest squares and improve it.' },
-  pawns: { title: 'Pawn moves you can’t take back', habit: 'Before you push or trade a pawn, picture the pawns that stay behind.' },
-  quiet: { title: 'Small steps in the wrong direction', habit: 'Before a quiet move, name two others you could play and what each one does.' },
+  loose: { title: 'Pieces left hanging', habit: 'Before you let go of a piece, look at every capture they could make next.',
+    how: ['Pick your move, but don’t let go yet.', 'Ask what that piece was guarding, and whether each of your other pieces still has a guard.', 'Then look at every capture they’d have. If one wins something, pick again.'] },
+  greedy: { title: 'Free pieces you missed', habit: 'At the start of your turn, check every capture you have, even the ones that look odd.',
+    how: ['Start every turn on their side of the board: go round their pieces and ask who guards each one.', 'If nobody does, see if you can take it.', 'If it looks too good, find their best answer first, then take it.'] },
+  fork: { title: 'Forks against you', habit: 'Look at where their knight or queen could land with check. Two targets on its path means trouble.',
+    how: ['Notice when two of your pieces have no guard, or when one stands loose while your king can be checked.', 'Look for the squares where their knight or queen would hit both, above all with check.', 'Guard that square, or move one of the two before it happens.'] },
+  missedFork: { title: 'Forks you missed', habit: 'When two of their pieces are loose, look for one square that hits both.',
+    how: ['Look for two of their pieces that nothing guards, or a loose piece and the king.', 'Find one square that hits both.', 'Check that your piece is safe there, then go.'] },
+  mated: { title: 'Checkmates you allowed', habit: 'Check your king first: what checks do they have after your move?',
+    how: ['Before each move, count the squares their checks could come from.', 'Give your castled king a way out with h3 or h6 when there’s time.', 'When their queen and one more piece point at your king, defend first and attack later.'] },
+  missedMate: { title: 'Checkmates you missed', habit: 'When their king is short of squares, try every check before anything else.',
+    how: ['When their king has two squares or fewer, stop and slow down.', 'Go through every check you have, even the ones that give up a piece.', 'After each one, ask where the king can go. If the answer is nowhere, you’ve found it.'] },
+  tactic: { title: 'Threats you didn’t see', habit: 'Ask what their last move threatens before you start on your own idea.',
+    how: ['When they move, wait. Ask: what can that piece do now that it couldn’t before?', 'Imagine they get a second move in a row. What would they take?', 'Deal with that first, or make a bigger threat of your own.'] },
+  stalemate: { title: 'Wins that ended in stalemate', habit: 'When you’re far ahead, check that they still have a legal move before you let go of the piece.',
+    how: ['When you’re far ahead, check that they have a move left before you play.', 'Give checks, or leave their king a square.', 'Bring your own king closer: most of these wins need it.'] },
+  missedTactic: { title: 'Winning moves you missed', habit: 'Checks, captures, threats: run through all three, in that order, every turn.',
+    how: ['Each turn, list your checks first, then your captures, then your threats.', 'Look one move further on the first two, even when they seem silly.', 'Spend your time when pieces are touching each other. That’s when there’s something to find.'] },
+  bait: { title: 'Captures that cost more than they won', habit: 'After every capture you want to make, find their best answer before you take.',
+    how: ['A capture is only a move like any other. Hold it for a second.', 'Find the best thing they can do after you take.', 'Take only if you still like your position after that.'] },
+  king: { title: 'Your king left open', habit: 'Leave the pawns in front of your king alone unless you’ve looked at every check it allows.',
+    how: ['Castle early, then leave those three pawns alone.', 'Before you push one, look at which squares it stops guarding.', 'If you need to attack with pawns, do it on the other side of the board.'] },
+  develop: { title: 'Pieces still at home', habit: 'In the opening, bring out a new piece with every move you can, then castle.',
+    how: ['For the first ten moves, move a new piece each turn if you can.', 'Castle before you start an attack.', 'Before move ten, look at your back row. If a knight or bishop is still there, it goes next.'] },
+  active: { title: 'Pieces with too little to do', habit: 'When nothing is under attack, find your piece with the fewest squares and improve it.',
+    how: ['Nothing to attack and nothing to guard? Look for your laziest piece.', 'Find it a square with more to look at: rooks on open files, knights near the middle.', 'Move it there, even if it takes two moves.'] },
+  pawns: { title: 'Pawn moves you can’t take back', habit: 'Before you push or trade a pawn, picture the pawns that stay behind.',
+    how: ['Pawns never go back, so ask what each push leaves behind.', 'Look for the square next to it that no pawn of yours can guard any more.', 'If a piece move does the same job, choose the piece.'] },
+  quiet: { title: 'Small steps in the wrong direction', habit: 'Before a quiet move, name two others you could play and what each one does.',
+    how: ['Name two or three moves before you choose one.', 'For each, ask what it attacks, what it guards and what it leaves.', 'Play the one with the most yeses.'] },
 }
 
 // before: the position you faced. move: what you played. best: the engine's line
@@ -263,7 +279,7 @@ const verb = text => text.replace(/^check$/, 'is check').replace(/^check, /, 'is
 
 // ---- The two lines, move by move ----
 
-const spoken = (steps, me) => steps.map((step, i) => ({ san: step.san, note: caption(step, me, steps[i - 1]), mine: step.before.turn === me, move: step.move, after: step.after }))
+export const spoken = (steps, me) => steps.map((step, i) => ({ san: step.san, note: caption(step, me, steps[i - 1]), mine: step.before.turn === me, move: step.move, after: step.after }))
 
 // Where a line leaves you.
 function ending(steps, mate, me, winner) {

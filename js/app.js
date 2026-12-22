@@ -1,12 +1,14 @@
 // The screens. Each one draws itself into <main>; every button names the action it runs.
-import { parseFen, play, fromUci, toUci } from './chess.js'
+import { START, parseFen, toFen, play, fromSan, fromUci, toSan, toUci, legalMoves } from './chess.js'
 import { unpack } from './pgn.js'
-import { Engine } from './engine.js'
-import { LESSONS } from './explain.js'
-import { review, study, complete, coach, positions } from './review.js'
+import { Engine, chance } from './engine.js'
+import { LESSONS, spoken } from './explain.js'
+import { review, study, complete, single, weigh, verdict, coach, positions } from './review.js'
 import { history, nothing, pasted, outcome } from './games.js'
 import { library, analyze, stop, first as ahead, left, fresh } from './library.js'
 import * as stats from './stats.js'
+import * as lessons from './lessons.js'
+import { planAt } from './plans.js'
 import { SAMPLES } from './samples.js'
 import { Board, picture } from './board.js'
 import * as store from './store.js'
@@ -411,24 +413,277 @@ function practice(count = 0) {
   const queue = store.due(), all = store.cards()
   if (!queue.length) {
     const next = all.map(({ card }) => card.due).sort()[0]
-    return draw('practice', `<section class="lead"><h1>${count ? `Done, ${many(count, 'position')} practiced` : all.length ? 'Nothing to practice today' : 'Practice your own mistakes'}</h1>
+    return draw('learn', `<section class="lead"><h1>${count ? `Done, ${many(count, 'position')} practiced` : all.length ? 'Nothing to practice today' : 'Practice your own mistakes'}</h1>
       <p>${next ? `The next one comes back ${day(next + 'T12:00')}. Positions return just before you’d forget them.` : 'Review a game first. The moves you got wrong come back here until you know them.'}</p>
-      <button class="main" data-do="games">Go to my games</button></section>`)
+      <button class="main" data-do="learn">Back to Learn</button></section>`)
   }
   drill(queue, () => practice(count + 1))
 }
 
 function drill([{ id, game, moment }, ...rest], then) {
-  draw('practice', '<button class="back" data-do="games">Stop for now</button><div class="lesson"></div>')
+  draw('learn', '<button class="back" data-do="learn">Stop for now</button><div class="lesson"></div>')
   lesson($('.lesson'), { game, moment, id, label: `${many(rest.length + 1, 'position')} left`, next: rest.length ? 'Next position' : 'Finish', done: () => then(rest) })
 }
 
-// Five positions from your own games on the mistake you make most, newest first.
-const FIVE = 5
-const material = lesson => store.games().flatMap(game => (game.review?.moments || []).filter(m => m.lesson === lesson && !data.cards[`${game.id}#${m.ply}`]).map(moment => ({ id: `${game.id}#${moment.ply}`, game, moment })))
-function focus(lesson) {
-  const next = rest => (rest.length ? drill(rest, next) : you('Done. These come back in Practice until you know them.'))
-  next(material(lesson).slice(0, FIVE))
+// ---- Learn ----
+
+const latest = () => store.games().filter(g => g.review).slice(0, RECENT)
+const row = (left, title, sub, right, does) => `<li><button ${does}>${left}<span class="who"><b>${title}</b><span>${sub}</span></span><span class="state">${right}</span></button></li>`
+const rows = items => `<ul class="games picks">${items.join('')}</ul>`
+const says = facts => (facts.length ? `<h2>What your games say</h2><ul class="says">${facts.map(fact => `<li>${esc(fact)}</li>`).join('')}</ul>` : '')
+const openingRow = o => row('', esc(lessons.title(o.name)), `As ${o.as}, ${many(o.all, 'game')}`, `${o.rate}%`, `data-do="opening" data-name="${esc(o.name)}" data-color="${o.color}"`)
+
+function learn(note = '') {
+  const games = store.games(), plan = lessons.program(games, latest()), waiting = store.due().length
+  const weak = [
+    ...plan.habits.map(h => row('', LESSONS[h.lesson].title, h.losses > 1 ? `Turned ${h.losses} of your latest losses` : `${h.n} times in your latest games`, '', `data-do="habit" data-lesson="${h.lesson}"`)),
+    ...(plan.escaped ? [row('', 'Won games that got away', `${plan.escaped} games you were winning`, '', 'data-do="escaped"')] : []),
+    ...plan.weak.map(openingRow),
+  ]
+  draw('learn', `
+    <section class="lead">${waiting ? `<h1>${many(waiting, 'position')} to practice</h1><p>Moves you got wrong before, back just before you’d forget them.</p><button class="main" data-do="practice">Practice now</button>`
+      : `<h1>Learn from your own games</h1><p>${games.length ? 'Pick something below. Every lesson is made from games you played.' : 'Bring in your games first. Your lessons are made from them.'}</p>${games.length ? '' : '<button class="main" data-do="games">Go to my games</button>'}`}</section>
+    ${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}
+    <div class="working"></div>
+    ${plan.strong.length ? `<h2>Build on your strengths</h2>${rows(plan.strong.map(openingRow))}` : ''}
+    ${weak.length ? `<h2>Work on your weak spots</h2>${rows(weak)}` : ''}
+    ${plan.all.length ? `<h2>All your openings</h2>${rows(plan.all.map(openingRow))}<p class="fine">The number is your score: wins, plus half your draws.</p>`
+      : games.length ? `<p class="fine">An opening gets its own lesson once you’ve played it ${lessons.FEW} times with the same color.</p>` : ''}`)
+  working()
+}
+
+// A position from one of your games, ready to solve. Looks at it closely when no review did.
+async function toSolve({ game, ply, moment }) {
+  moment ||= store.momentAt(game, ply)
+  if (!moment) {
+    moment = await ahead(() => single(engine(), replay(game), ply))
+    store.keepSpot(game, moment)
+  }
+  return { id: `${game.id}#${ply}`, game, moment }
+}
+
+const playedRow = ({ game, ply }, i) => row(`<span class="how ${outcome(game)}">${{ won: 'Won', lost: 'Lost', drew: 'Draw' }[outcome(game)] || 'Open'}</span>`,
+  esc(lessons.numbered(game.line.split(' ')[ply], ply)), `Against ${versus(game)} · ${day(game.at)}`, 'Look', `data-spot="${i}"`)
+
+// Makes a list of positions from your games solvable, one at a time or as a set.
+function solving(spots, back) {
+  const go = async some => {
+    draw('learn', '<section class="lead thinking"><h1>Setting up the board</h1></section>')
+    let here = true
+    leave = () => (here = false)
+    const ready = []
+    try { for (const one of some) ready.push(await toSolve(one)) } catch (error) { started = null; return here && learn(error.message) }
+    const next = rest => (rest.length ? drill(rest, next) : back())
+    if (here) next(ready)
+  }
+  main.querySelectorAll('[data-spot]').forEach(b => (b.onclick = () => go([spots[b.dataset.spot]])))
+  $('[data-all]')?.addEventListener('click', () => go(spots.slice(0, FIVE)))
+}
+
+const FIVE = 5, LISTED = 6
+
+function habit(lesson) {
+  const { spots, facts } = lessons.habit(latest(), lesson), { title, habit: rule, how } = LESSONS[lesson]
+  // Positions you haven't practiced yet come first.
+  spots.sort((a, b) => Boolean(data.cards[`${a.game.id}#${a.ply}`]) - Boolean(data.cards[`${b.game.id}#${b.ply}`]))
+  draw('learn', `<button class="back" data-do="learn">Learn</button>
+    <section class="lead"><h1>${title}</h1><p>${rule}</p>${spots.length ? `<button class="main" data-all>Practice ${many(Math.min(FIVE, spots.length), 'position')} from your games</button>` : ''}</section>
+    <h2>How to train it</h2><ol class="todo">${how.map(step => `<li>${step}</li>`).join('')}</ol>
+    ${says(facts)}
+    ${spots.length ? `<h2>Where it happened</h2>${rows(spots.slice(0, LISTED).map(playedRow))}` : ''}`)
+  solving(spots, () => habit(lesson))
+}
+
+function escaped() {
+  const { had, slips } = lessons.escaped(store.games()), spots = slips.filter(s => s.ply !== undefined), draws = slips.filter(s => outcome(s.game) === 'drew').length, calm = slips.length - spots.length
+  draw('learn', `<button class="back" data-do="learn">Learn</button>
+    <section class="lead"><h1>Won games that got away</h1><p>Once you’re winning, the job changes: give them fewer chances, not yourself more.</p>
+      ${spots.length ? `<button class="main" data-all>Practice ${many(Math.min(FIVE, spots.length), 'position')} from these games</button>` : ''}</section>
+    <h2>How to train it</h2><ol class="todo"><li>When you’re ahead, trade pieces, not pawns. Every trade makes your lead bigger.</li><li>Before each move, find their best trick first. They only have tricks left.</li><li>Keep some time for this part. A won game still has to be played.</li></ol>
+    ${says([`You had a winning position in ${had} of your analyzed games, and ${slips.length} of those weren’t wins${draws ? `: ${slips.length - draws} lost, ${draws} drawn` : ''}.`,
+      calm > 1 && `In ${calm} of them no single move threw it away, so it slipped slowly or the clock decided.`].filter(Boolean))}
+    ${spots.length ? `<h2>The moves that let them go</h2>${rows(spots.slice(0, LISTED).map(playedRow))}` : ''}`)
+  solving(spots, escaped)
+}
+
+// ---- One opening ----
+
+const RIGHT = 5 // a move that costs less than this is fine to play
+
+async function opening({ name, color }) {
+  const found = lessons.openings(store.games()).find(o => o.name === name && o.color === color)
+  if (!found) return learn()
+  const about = lessons.study(found), called = esc(lessons.title(name)), again = () => opening({ name, color })
+  draw('learn', `<button class="back" data-do="learn">Learn</button><section class="lead thinking"><h1>Reading your ${many(found.all, 'game')}</h1><p>${called} as ${found.as}. The engine is checking the moves you repeat.</p><progress max="1" value="0"></progress></section>`)
+  let here = true
+  leave = () => (here = false)
+  // Only moves the engine still dislikes after a close look get called wrong.
+  const wrong = []
+  try {
+    for (const [i, move] of about.repeated.entries()) {
+      const spot = await toSolve(move.visits[0])
+      if (verdict(spot.moment) === 'wrong') wrong.push({ ...move, ...move.visits[0], spot, better: coach(spot.moment).best })
+      if (here) $('progress').value = (i + 1) / about.repeated.length
+    }
+  } catch (error) { started = null; return here && learn(error.message) }
+  if (!here) return
+
+  const { turned, kind, branches, best, facts } = about, left = found.games.filter(g => !fresh(g)).length
+  const hard = branches.filter(b => b.all >= lessons.FEW && b.rate < found.rate - 8).sort((a, b) => a.rate - b.rate)[0]
+  const steps = [
+    wrong[0] ? `Change one move. After ${lessons.written(wrong[0].path)}, play <b>${esc(wrong[0].better)}</b> instead of ${esc(wrong[0].san)}, which you’ve played ${many(wrong[0].visits.length, 'time')}.`
+      : about.habitual > 2 && 'Keep your first moves. The ones you repeat hold up, so your points are further on in the game.',
+    kind && `Watch for this one: ${LESSONS[kind.lesson].title.toLowerCase()}. It turned ${kind.n} of your losses here. ${LESSONS[kind.lesson].habit}`,
+    hard ? `Learn your plan after ${lessons.written(hard.path)}. That’s where you score lowest: ${hard.rate}% of ${hard.all} games.` : branches[0] && `Know your plan for what you meet most: ${lessons.written(branches[0].path)}.`,
+  ].filter(Boolean)
+  const spots = [...wrong, ...turned.slice(0, LISTED)]
+  draw('learn', `<button class="back" data-do="learn">Learn</button>
+    <section class="lead"><h1>${called}</h1><p>As ${found.as}: ${found.won} won, ${found.drew} drawn, ${found.lost} lost.</p><button class="main" data-play>Play through it</button></section>
+    ${left ? `<p class="note">${left === found.all ? 'None of these games are' : `Only ${found.all - left} of these ${found.all} games are`} analyzed yet. They go first when you analyze, and this lesson fills in.</p><div class="working"></div>` : ''}
+    <h2>How to get better at it</h2><ol class="todo">${steps.map(step => `<li>${step}</li>`).join('')}</ol>
+    ${says(facts)}
+    ${wrong.length ? `<h2>Moves to change</h2>${rows(wrong.map((w, i) => row('', `${esc(lessons.numbered(w.san, w.ply))}`, `${many(w.visits.length, 'time')}, better is ${esc(w.better)}`, 'Look', `data-spot="${i}"`)))}` : ''}
+    ${branches.length ? `<h2>What they play, and your plan</h2>${rows(branches.map((b, i) => row('', esc(lessons.written(b.path)), many(b.visits.length, 'game'), `${b.rate}%`, `data-branch="${i}"`)))}` : ''}
+    ${turned.length ? `<h2>Where your losses turned</h2>${rows(turned.slice(0, LISTED).map((t, i) => playedRow(t, i + wrong.length)))}` : ''}
+    <div class="ways">${spots.length > 1 ? `<button data-all>Practice ${many(Math.min(FIVE, spots.length), 'position')}</button>` : ''}${best ? `<button data-do="whole" data-id="${esc(best.id)}">See your best win</button>` : ''}</div>`)
+  library.want = game => found.games.includes(game)
+  working()
+  solving(spots, again)
+  $('[data-play]').onclick = () => rehearse(found, about.root, again)
+  main.querySelectorAll('[data-branch]').forEach(b => (b.onclick = () => reply(found, branches[b.dataset.branch], again)))
+}
+
+// One reply you meet: what you've done there, what the engine thinks of it, and the plan.
+async function reply(found, { pos, path, visits, rate, choices }, back) {
+  const { color } = found, [usual] = choices, exact = planAt(pos, color), last = lastMove(path)
+  const plan = exact || path.map((_, i) => planAt(after(path.slice(0, i)), color)).findLast(Boolean)
+  draw('learn', `<button class="back">${esc(lessons.title(found.name))}</button>
+    <div class="place"><b>${esc(lessons.written(path))}</b><span>${many(visits.length, 'game')}, ${rate}%</span></div>
+    <div class="slot"></div>
+    ${plan ? `<h2>${esc(plan.name)}</h2><p>${esc(plan.idea)}</p>` : ''}
+    <div class="line best walkable"></div>
+    <h2>What you’ve played</h2>
+    <table><tbody>${choices.slice(0, 4).map(c => `<tr><th scope="row">${esc(c.san)}</th><td>${many(c.visits.length, 'time')}</td><td><b>${c.rate}%</b></td></tr>`).join('')}</tbody></table>
+    <div class="verdict" aria-live="polite"><p class="fine">The engine is checking ${esc(usual.san)}…</p></div>
+    <button class="main" data-play>Play on from here</button>`)
+  $('.back').onclick = back
+  $('[data-play]').onclick = () => rehearse(found, path, () => reply(found, { pos, path, visits, rate, choices }, back))
+  const board = new Board($('.slot'), { color })
+  board.show(pos, { last })
+  let here = true
+  leave = () => (here = false)
+  if (exact) model(board, pos, plan.moves.split(' '), 'A model line')
+  try {
+    const { moment } = await toSolve(usual.visits[0])
+    if (!here) return
+    const told = coach(moment), how = verdict(moment)
+    if (!exact) model(board, pos, told.more.best.steps.map(s => s.san.replace(/[+#]/, '')), 'The engine’s line')
+    $('.verdict').innerHTML = how === 'playable' ? `<p class="hit">${esc(usual.san)} is playable.</p><p>${esc(told.best)} gives you more, so try it if you want a change.</p>` : how === 'good' ? `<p class="hit">${esc(usual.san)} is a good move here. Keep it.</p>${told.best !== usual.san ? `<p>The engine’s first choice is ${esc(told.best)}, by a hair.</p>` : ''}`
+      : `<p class="miss">${esc(told.wrong)}</p><p>${esc(told.better)}</p>`
+  } catch { started = null; if (here) $('.verdict').innerHTML = '<p class="fine">The engine couldn’t check this one. Open it again to retry.</p>' }
+}
+
+const after = path => path.reduce((pos, san) => play(pos, fromSan(pos, san)), parseFen(START))
+const lastMove = path => path.length && fromSan(after(path.slice(0, -1)), path.at(-1))
+
+// A line of moves you can tap through on the board above it.
+function model(board, pos, sans, label) {
+  const steps = [], card = $('.walkable')
+  for (const san of sans) { const before = steps.at(-1)?.after || pos, move = fromSan(before, san); if (!move) break; steps.push({ move, san: toSan(before, move), before, after: play(before, move) }) }
+  const told = spoken(steps, pos.turn)
+  card.innerHTML = `<h3>${label}</h3><div class="walk">${told.map((s, i) => `<button data-step="${i}" class="${s.mine ? 'me' : ''}">${esc(s.san)}</button>`).join('')}</div><output>Tap the moves to see them.</output>`
+  card.onclick = e => {
+    const i = +(e.target.closest('[data-step]')?.dataset.step ?? NaN)
+    if (Number.isNaN(i)) return
+    const { san, note, mine, move } = told[i]
+    card.querySelectorAll('button').forEach((b, n) => b.toggleAttribute('aria-current', n === i))
+    card.querySelector('output').textContent = `${mine ? 'You play' : 'They play'} ${san}${note ? `: ${note}` : ''}.`
+    board.show(told[i].after, { last: move, slide: true, trail: { moves: told.slice(0, i + 1).map(s => s.move), kind: 'good' } })
+  }
+}
+
+// ---- Playing through an opening ----
+
+const TEN = 20 // half-moves, so ten moves each
+
+// They answer the way your opponents did. When none of your games got here, the engine answers.
+function rehearse(found, from, back) {
+  const { color } = found, games = found.games.map(g => g.line.split(' '))
+  let path = [...from], alive = true, again = 0, last = lastMove(path)
+  draw('learn', '<button class="back">Stop for now</button><div class="lesson"><div class="place"><b></b><span></span></div><div class="slot"></div><div class="words" aria-live="polite"></div></div>')
+  leave = () => (alive = false)
+  $('.back').onclick = back
+  const words = $('.words'), here = () => games.filter(line => line.length > path.length && path.every((san, i) => line[i] === san))
+  const board = new Board($('.slot'), { color, onMove: attempt })
+  let pos = after(path)
+  const step = move => { path.push(toSan(pos, move)); pos = play(pos, move); last = move }
+  const failed = error => { started = null; if (alive) learn(error.message) }
+
+  async function turn(note = '') {
+    $('.place b').textContent = lessons.title(found.name)
+    $('.place span').textContent = `Move ${pos.full}`
+    if (path.length >= TEN || !legalMoves(pos).length) return finish(note)
+    if (pos.turn === color) return ask(note)
+    board.show(pos, { last })
+    words.innerHTML = `${note}<p class="ask">They’re thinking…</p>`
+    const known = here()
+    try {
+      const uci = known.length ? null : (await ahead(() => engine().look(toFen(pos), { nodes: 60000 })))[0].pv[0]
+      await wait(700)
+      if (!alive) return
+      step(uci ? fromUci(pos, uci) : fromSan(pos, known[Math.floor(Math.random() * known.length)][path.length]))
+      board.show(pos, { last, slide: true, trail: { moves: [last], kind: 'calm' } })
+      turn(note)
+    } catch (error) { failed(error) }
+  }
+
+  function ask(note) {
+    const known = here(), plan = planAt(pos, color)
+    board.show(pos, { last, movable: true })
+    words.innerHTML = `${note}<p class="ask">Your move.${last ? ` They played <b>${esc(path.at(-1))}</b>.` : ''}</p>
+      ${plan ? `<p><b>${esc(plan.name)}.</b> ${esc(plan.idea)}</p>` : ''}
+      <p class="fine">${known.length ? `${known.length} of your games got here.` : 'None of your games got here, so this is new ground.'}</p>
+      <div class="ways"><button data-tell>Show me</button></div>`
+    $('[data-tell]').onclick = async () => {
+      again++
+      $('[data-tell]').disabled = true
+      try { const [best] = await ahead(() => engine().look(toFen(pos), { nodes: 250000 })); if (alive) good(fromUci(pos, best.pv[0]), 'Play') } catch (error) { failed(error) }
+    }
+  }
+
+  async function attempt(move) {
+    words.innerHTML = '<p class="ask">Checking your move…</p>'
+    try {
+      const { drop, options } = await ahead(() => weigh(engine(), pos, move, 100000)), top = options[0].pv[0] === toUci(move)
+      if (!alive) return
+      if (drop < RIGHT) return good(move, top ? 'The engine’s first choice too:' : 'Good:')
+      again++
+      const told = coach(await ahead(() => study(engine(), pos, move)))
+      if (alive) ask(`<p class="miss">Not ${esc(told.played)}. ${esc(told.wrong)}</p>`)
+    } catch (error) { failed(error) }
+  }
+
+  function good(move, praise) {
+    const known = here(), mine = known.filter(line => fromSan(pos, line[path.length]) && toUci(fromSan(pos, line[path.length])) === toUci(move)).length, san = toSan(pos, move)
+    step(move)
+    turn(`<p class="hit">${praise} ${esc(san)}.${mine ? ` You’ve played it here ${many(mine, 'time')} before.` : ''}</p>`)
+  }
+
+  async function finish(note) {
+    board.show(pos, { last })
+    words.innerHTML = `${note}<p class="ask">Adding it up…</p>`
+    let chances
+    try { const [look] = await ahead(() => engine().look(toFen(pos), { nodes: 100000 })); chances = look && Math.round(pos.turn === color ? chance(look) : 100 - chance(look)) } catch (error) { return failed(error) }
+    if (!alive) return
+    words.innerHTML = `<p class="ask">That’s the opening done.</p>
+      <p>${chances === undefined ? '' : `You’d start the middlegame with ${chances} in 100. `}${again ? `${many(again, 'move')} needed another look.` : 'You didn’t need help once.'}</p>
+      <p class="fine">Your opponents’ moves come from your own games, so the next time can go another way.</p>
+      <button class="main" data-more>Play it again</button><div class="ways"><button data-end>Back to the lesson</button></div>`
+    $('[data-more]').onclick = () => rehearse(found, from, back)
+    $('[data-end]').onclick = back
+  }
+
+  turn()
 }
 
 // ---- You ----
@@ -438,11 +693,11 @@ const RECENT = 100 // analyzed games that say what you're like now
 function you(note = '') {
   const all = store.games(), games = all.filter(g => g.review), lately = games.slice(0, RECENT), before = games.length >= RECENT * 1.5 ? games.slice(RECENT) : []
   const once = stats.habits(before), was = lesson => Math.round(((once.find(h => h.lesson === lesson)?.n || 0) / before.length) * RECENT)
-  const habits = stats.habits(lately), top = habits.find(({ lesson, n }) => lesson !== 'quiet' && n > 1), ready = top ? material(top.lesson).length : 0
+  const habits = stats.habits(lately), top = habits.find(({ lesson, n }) => lesson !== 'quiet' && n > 1)
   const insights = stats.insights(all), samples = all.some(isSample), quick = lately.flatMap(g => g.review.moments).filter(m => m.seconds !== undefined), rushed = quick.filter(m => m.seconds <= 5).length
   draw('you', `
     <section class="lead">${top ? `<h1>Work on this first: ${LESSONS[top.lesson].title.toLowerCase()}</h1><p>${LESSONS[top.lesson].habit}</p>
-        ${ready ? `<button class="main" data-do="focus" data-lesson="${top.lesson}">Practice ${many(Math.min(FIVE, ready), 'position')} from your games</button>` : ''}`
+        <button class="main" data-do="habit" data-lesson="${top.lesson}">Work on it</button>`
       : '<h1>Your habits show up here</h1><p>Review a few games and you’ll see which kind of mistake keeps coming back.</p>'}</section>
     ${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}
     <div class="working"></div>
@@ -480,11 +735,11 @@ const NAMED = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', daily: 'Daily'
 
 // Results over your whole history. These need no engine.
 function record(games) {
-  const row = ({ name, won, drew, lost, rate }, extra = '') => `<tr><th scope="row">${esc(name)}${extra}</th><td>${won}</td><td>${drew}</td><td>${lost}</td><td><b>${rate}%</b></td></tr>`
+  const row = ({ name, won, drew, lost, rate, link }, extra = '') => `<tr><th scope="row">${link ? `<button class="link" ${link}>${esc(name)}</button>` : esc(name)}${extra}</th><td>${won}</td><td>${drew}</td><td>${lost}</td><td><b>${rate}%</b></td></tr>`
   const table = (title, rows) => (rows.length ? `<h2>${title}</h2><table><thead><tr><th></th><th>Won</th><th>Drew</th><th>Lost</th><th>Score</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : '')
   const openings = color => stats.groups(games.filter(g => g.color === color), stats.family, 3).slice(0, 5).map(g => {
     const footing = g.games.filter(x => x.review).length > 2 ? stats.footing(g.games) : null
-    return row(g, footing === null ? '' : `<small>${footing} in 100 after ten moves</small>`)
+    return row({ ...g, name: lessons.title(g.name), link: g.all >= lessons.FEW && `data-do="opening" data-name="${esc(g.name)}" data-color="${color}"` }, footing === null ? '' : `<small>${footing} in 100 after ten moves</small>`)
   })
   return `${table(`All ${games.length} games`, [...stats.groups(games, g => side(g.color)), ...stats.groups(games, g => NAMED[g.speed], 3)].map(g => row(g)))}
     ${table('Your openings as White', openings('w'))}${table('Your openings as Black', openings('b'))}`
@@ -503,7 +758,11 @@ async function saveBackup() {
 const actions = {
   games: () => showGames(),
   all: () => showGames('', true),
+  learn: () => learn(),
   practice: () => practice(),
+  opening: chosen => opening(chosen),
+  habit: ({ lesson }) => habit(lesson),
+  escaped: () => escaped(),
   you: () => you(),
   add: () => addGames(),
   paste: () => pasteGame(),
@@ -515,7 +774,6 @@ const actions = {
   analyze: analyzeAll,
   stop: () => { stop(); data.auto = false; store.save(); working() },
   halt: () => { if (bringing) bringing.stopped = true },
-  focus: ({ lesson }) => focus(lesson),
   backup: saveBackup,
   unsample: () => { store.remove(store.games().filter(isSample).map(g => g.id)); you('Sample games removed.') },
   copy: async ({ id }, button) => {
