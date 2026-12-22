@@ -255,6 +255,7 @@ nav .count:not(:empty) { position: absolute; top: 5px; left: calc(50% + 7px); ba
 
 .working:not(:empty) { margin: 20px 0 }
 .working .bulk { margin: 0 }
+.working .bulk + .bulk { margin-top: 12px }
 .past { margin: -4px 0 12px }
 .rates li:first-child i { background: var(--bar) }
 .rates .worst i { background: var(--bad) }
