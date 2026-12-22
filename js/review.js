@@ -1,12 +1,19 @@
 // Goes through a game with the engine and picks the few moments worth learning from.
-import { parseFen, toFen, play, fromUci, toUci, inCheck, legalMoves } from './chess.js'
+import { parseFen, toFen, toSan, play, pass, fromUci, toUci, inCheck, legalMoves } from './chess.js'
 import { chance } from './engine.js'
-import { explain, phase } from './explain.js'
+import { explain } from './explain.js'
+import { follow, settle, points, takeBack } from './lines.js'
+import { phase } from './position.js'
 
 export const QUICK = { nodes: 40000 }
 export const CAREFUL = { nodes: 250000 }
+const GLANCE = { nodes: 60000 }
+const LONG = 16      // moves kept of each line
+export const VERSION = 2
+export const LIGHT = { nodes: 40000 }
+const SUSPECT = 5    // a first look is rough, so anything past this gets a closer one
 const KEEP = 3       // moments to learn from in a game
-const CONSIDER = 5   // the worst moves, looked at closely to find them
+const CONSIDER = 6   // the worst moves, looked at closely to find them
 const MARKS = [[15, 'blunder'], [10, 'mistake'], [5, 'slip']] // winning chances lost, in points of 100
 
 export const mark = drop => MARKS.find(([least]) => drop >= least)?.[1] || ''
@@ -23,11 +30,13 @@ export async function judge(engine, pos, how) {
   return (await engine.look(toFen(pos), how))[0]
 }
 
-export async function review(game, color, engine, tick = () => {}) {
+// light: only what the statistics need. The words get their full depth when you open the game.
+// also: moves you're already practicing, which stay in whatever this look says.
+export async function review(game, color, engine, { tick = () => {}, light = false, also = [] } = {}) {
   const all = positions(game)
   const looks = []
   for (const [i, pos] of all.entries()) {
-    looks.push(await judge(engine, pos, QUICK))
+    looks.push(await judge(engine, pos, light ? LIGHT : QUICK))
     tick((i + 1) / all.length)
   }
 
@@ -39,43 +48,127 @@ export async function review(game, color, engine, tick = () => {}) {
     if (mark(drop)) marks[i] = mark(drop)
   })
 
-  const mine = drops.filter(({ i }) => all[i].turn === color)
-  const moments = []
-  for (const { i } of mine.filter(({ drop }) => drop >= 10).sort((a, b) => b.drop - a.drop).slice(0, CONSIDER)) {
-    const moment = await study(engine, all[i], fromUci(all[i], game.moves[i].uci))
-    if (mark(moment.drop)) marks[i] = mark(moment.drop)
+  const mine = drops.filter(({ i }) => all[i].turn === color), costly = []
+  const suspects = mine.filter(({ i, drop }) => drop >= SUSPECT || also.includes(i)).sort((a, b) => b.drop - a.drop)
+  for (const { i } of suspects.filter(({ i }, n) => n < CONSIDER || also.includes(i))) {
+    const move = fromUci(all[i], game.moves[i].uci), weighed = await weigh(engine, all[i], move)
+    if (mark(weighed.drop)) marks[i] = mark(weighed.drop)
     else delete marks[i]
-    if (moment.drop >= 8) moments.push({ ...moment, ply: i, seconds: seconds(game, i) })
+    if (weighed.drop >= 8 || also.includes(i)) costly.push({ i, move, weighed })
+  }
+  const moments = []
+  for (const [n, { i, move, weighed }] of costly.sort((a, b) => b.weighed.drop - a.weighed.drop).entries()) {
+    if (n >= KEEP && !also.includes(i)) continue
+    const moment = light ? sketch(all[i], move, weighed) : await detail(engine, all[i], move, weighed)
+    moments.push({ ...moment, lesson: coach(moment).lesson, ply: i, seconds: seconds(game, i) })
   }
 
   return {
+    version: VERSION,
     accuracy: mine.length ? Math.round(mine.reduce((sum, { drop }) => sum + accuracy(drop), 0) / mine.length) : 0,
     chances: chances.map(Math.round),
     marks,
-    moments: moments.sort((a, b) => weight(b) - weight(a)).slice(0, KEEP).sort((a, b) => a.ply - b.ply),
+    tally: tally(game, all, marks, color),
+    moments: moments.sort((a, b) => a.ply - b.ply),
   }
 }
 
-// A careful look at one move: how much it cost, why, and what else would have worked.
-export async function study(engine, before, move) {
-  const after = play(before, move)
-  const options = await engine.look(toFen(before), { ...CAREFUL, lines: 3 })
-  const reply = await judge(engine, after, CAREFUL)
-  const [best] = options
-  const drop = best.pv[0] === toUci(move) ? 0 : Math.max(0, Math.round(chance(best) - (100 - chance(reply))))
+// Your moves and your costly ones, by phase and by how much time was left.
+function tally({ moves, tags }, all, marks, color) {
+  const base = /^\d+/.exec(tags.TimeControl || '')?.[0], timed = base && !/\//.test(tags.TimeControl), found = {}
+  moves.forEach(({ clock }, i) => {
+    if (all[i].turn !== color) return
+    const bad = ['blunder', 'mistake'].includes(marks[i]) ? 1 : 0
+    for (const key of [phase(all[i]), ...(timed && clock !== undefined ? [clock < base / 10 ? 'short' : 'enough'] : [])]) {
+      found[key] ??= [0, 0]
+      found[key][0]++
+      found[key][1] += bad
+    }
+  })
+  return found
+}
+
+// A careful look at one move: how much it cost, and the lines that show why.
+export const study = async (engine, before, move) => detail(engine, before, move, await weigh(engine, before, move))
+
+async function weigh(engine, before, move) {
+  const options = await engine.look(toFen(before), { ...CAREFUL, lines: 3 }), [best] = options
+  const reply = await judge(engine, play(before, move), CAREFUL)
+  return { options, reply, drop: best.pv[0] === toUci(move) ? 0 : Math.max(0, Math.round(chance(best) - (100 - chance(reply)))) }
+}
+
+const sketch = (before, move, { options: [best, ...others], reply, drop }) => ({
+  fen: toFen(before), uci: toUci(move), drop, phase: phase(before),
+  good: [best, ...others.filter(o => chance(best) - chance(o) < 5)].map(o => o.pv[0]),
+  found: { best: brief(best), reply: brief(reply) },
+})
+
+// Only what the engine found is kept. The words are made when you read them.
+async function detail(engine, before, move, { options, reply, drop }) {
+  const [best] = options, after = play(before, move), answered = pv => follow(after, pv)[0]?.after
+  const line = { best: await further(engine, before, best), reply: await further(engine, after, reply) }
   return {
+    full: true,
     fen: toFen(before),
     uci: toUci(move),
     drop,
     phase: phase(before),
     good: options.filter(o => chance(best) - chance(o) < 5 && !(best.mate > 0 && !(o.mate > 0))).map(o => o.pv[0]),
-    ...explain({ before, move, best, reply: reply.pv.length ? reply : null }),
-    pv: { best: best.pv.slice(0, 6), reply: reply.pv.slice(0, 6) },
+    found: {
+      best: brief({ ...best, pv: line.best }), reply: brief({ ...reply, pv: line.reply }),
+      back: await takingBack(engine, follow(after, line.reply)),    // why you can't simply take back
+      threat: await skipped(engine, before),                        // what they threatened before you moved
+      sting: await skipped(engine, answered(line.reply)),           // what their answer threatens
+      point: await skipped(engine, follow(before, line.best)[0].after), // what the better move threatens
+    },
   }
 }
 
-// A piece lost teaches more than a position gone stale.
-const weight = ({ drop, lesson }) => (lesson === 'quiet' ? drop / 2 : drop)
+const brief = ({ cp, mate, pv }) => ({ cp, mate, pv: pv.slice(0, LONG) })
+
+// When they take something and the engine doesn't take back, the reason is worth knowing.
+async function takingBack(engine, [first, second]) {
+  const natural = first?.move.captured && takeBack(first.after, first.move.to)
+  if (!natural || second?.move.to === natural.to) return
+  const next = play(first.after, natural)
+  if (legalMoves(next).length) return { uci: toUci(natural), ...brief((await engine.look(toFen(next), GLANCE))[0]) }
+}
+
+// What a side would do if the other one skipped a turn. That's what a threat is.
+async function skipped(engine, pos) {
+  if (!pos || inCheck(pos) || !legalMoves(pos).length || !legalMoves(pass(pos)).length) return
+  return brief((await engine.look(toFen(pass(pos)), GLANCE))[0])
+}
+
+// Plays a line on until the board shows what the score says, so a claimed win is one you can see.
+async function further(engine, pos, { cp, mate, pv }) {
+  const me = pos.turn, says = Math.max(-9, Math.min(9, cp / 100))
+  while (pv.length && pv.length < LONG) {
+    const steps = follow(pos, pv, LONG), end = steps.at(-1)?.after
+    if (!end || !legalMoves(end).length) break
+    if (mate === undefined && steps.length >= 6 && Math.abs(points(settle(steps), me) - says) < 2) break
+    const [more] = await engine.look(toFen(end), { nodes: CAREFUL.nodes / 2 })
+    if (!more?.pv.length) break
+    pv = [...pv, ...more.pv]
+  }
+  return pv.slice(0, LONG)
+}
+
+// Moments saved before the coach knew this much get the same careful look, once.
+export async function complete(engine, moment) {
+  if (moment.full) return false
+  const before = parseFen(moment.fen), found = await study(engine, before, fromUci(before, moment.uci))
+  for (const old of ['wrong', 'better', 'line', 'played', 'best', 'pv']) delete moment[old]
+  Object.assign(moment, found, { lesson: coach(found).lesson })
+  return true
+}
+
+// The coach's words for a saved moment.
+export function coach({ fen, uci, good, found }) {
+  const before = parseFen(fen)
+  return explain({ before, move: fromUci(before, uci), ...found, reply: found.reply.pv.length ? found.reply : null,
+    options: good.map(text => ({ san: toSan(before, fromUci(before, text)) })) })
+}
 
 const accuracy = drop => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * drop) - 3.1669))
 
