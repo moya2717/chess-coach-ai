@@ -26,7 +26,7 @@ export function openings(games) {
   return ['w', 'b'].flatMap(color => {
     const mine = games.filter(g => g.color === color && !g.start)
     return groups(mine, family, FEW).map(group => {
-      const others = mine.filter(g => !group.games.includes(g)), usual = score(others.length < FIRM ? mine : others).rate
+      const here = new Set(group.games), others = mine.filter(g => !here.has(g)), usual = score(others.length < FIRM ? mine : others).rate
       const gap = ((group.rate - usual) * group.all) / (group.all + PULL)
       return { ...group, color, as: as(color), usual, gap, kind: group.all < FIRM ? '' : gap >= 3 && group.rate >= 50 ? 'strong' : gap <= -3 && group.rate < 50 ? 'weak' : '' }
     })
