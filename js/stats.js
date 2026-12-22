@@ -5,9 +5,9 @@ import { outcome } from './games.js'
 const tidy = text => text.replace(/[’']/g, '')
 // "Italian Game Giuoco Piano" and "Italian Game" are one opening here, and so is every Sicilian.
 export function family({ opening }) {
-  const name = tidy(opening || '')
-  if (/\bSicilian\b/.test(name)) return 'Sicilian Defense'
-  return /^.*?\b(Game|Defense|Defence|Opening|Gambit|Attack|System)\b/.exec(name)?.[0] || name
+  const full = tidy(opening || '')
+  const name = /^.*?\b(Game|Defense|Defence|Opening|Gambit|Attack|System)\b/.exec(full)?.[0] || full
+  return /\bSicilian\b/.test(name) ? 'Sicilian Defense' : name
 }
 
 export function score(games) {

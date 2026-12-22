@@ -13,6 +13,8 @@ test('puts lines of one opening together', () => {
   assert.equal(family({ opening: 'Italian Game Giuoco Piano' }), 'Italian Game')
   assert.equal(family({ opening: 'Queen\'s Pawn Game' }), 'Queens Pawn Game')
   for (const opening of ['Closed Sicilian Defense Traditional', 'Alapin Sicilian', 'Sicilian']) assert.equal(family({ opening }), 'Sicilian Defense')
+  assert.equal(family({ opening: 'French Defense Franco Sicilian Defense' }), 'French Defense')
+  assert.equal(family({ opening: 'English Opening Reversed Sicilian' }), 'English Opening')
   assert.equal(family({ opening: '' }), '')
   assert.equal(groups([game('1-0'), game('1-0', { opening: 'Italian Game' })], family)[0].all, 2)
 })
