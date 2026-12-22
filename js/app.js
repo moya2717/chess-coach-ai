@@ -436,7 +436,8 @@ function focus(lesson) {
 const RECENT = 100 // analyzed games that say what you're like now
 
 function you(note = '') {
-  const all = store.games(), games = all.filter(g => g.review), lately = games.slice(0, RECENT)
+  const all = store.games(), games = all.filter(g => g.review), lately = games.slice(0, RECENT), before = games.length >= RECENT * 1.5 ? games.slice(RECENT) : []
+  const once = stats.habits(before), was = lesson => Math.round(((once.find(h => h.lesson === lesson)?.n || 0) / before.length) * RECENT)
   const habits = stats.habits(lately), top = habits.find(({ lesson, n }) => lesson !== 'quiet' && n > 1), ready = top ? material(top.lesson).length : 0
   const insights = stats.insights(all), samples = all.some(isSample), quick = lately.flatMap(g => g.review.moments).filter(m => m.seconds !== undefined), rushed = quick.filter(m => m.seconds <= 5).length
   draw('you', `
@@ -448,9 +449,9 @@ function you(note = '') {
     <div class="numbers">
     ${insights.length ? `<h2>What your games say</h2><ul class="says">${insights.map(line => `<li>${esc(line)}</li>`).join('')}</ul>` : ''}
     ${habits.length ? `<h2>What costs you games</h2>
-      <ul class="bars">${habits.slice(0, 6).map(({ lesson, n }) => `<li><span>${LESSONS[lesson].title}</span><b>${n}</b><i style="width:${(n / habits[0].n) * 100}%"></i></li>`).join('')}</ul>
-      <p class="fine">Your costliest moves in ${lately.length < games.length ? `your latest ${lately.length} of ${games.length}` : many(lately.length, 'analyzed game')}${lately.length < games.length ? ' analyzed games' : ''}.</p>` : ''}
-    ${whenItGoesWrong(lately)}
+      <ul class="bars">${habits.slice(0, 6).map(({ lesson, n }) => `<li><span>${LESSONS[lesson].title}${before.length ? `<small>${was(lesson)} before that</small>` : ''}</span><b>${n}</b><i style="width:${(n / habits[0].n) * 100}%"></i></li>`).join('')}</ul>
+      <p class="fine">Your costliest moves in ${lately.length < games.length ? `your latest ${lately.length} of ${games.length}` : many(lately.length, 'analyzed game')}${lately.length < games.length ? ' analyzed games' : ''}.${before.length ? ` “Before that” is your average for every ${RECENT} games in the ${before.length} before them.` : ''}</p>` : ''}
+    ${whenItGoesWrong(lately, before)}
     ${quick.length > 2 ? `<p class="fact"><b>${rushed} of ${quick.length}</b> of those moves were played in 5 seconds or less.</p>` : ''}
     ${all.length > 9 ? record(all) : ''}
     ${games.length > 1 ? `<h2>Accuracy, oldest to newest</h2><div class="trend">${games.slice(0, 20).reverse().map(g => `<i style="height:${g.review.accuracy}%" title="${g.review.accuracy}"></i>`).join('')}</div><p class="fine">Latest: ${games[0].review.accuracy} out of 100.</p>` : ''}
@@ -466,12 +467,12 @@ function you(note = '') {
 const isSample = game => game.white === 'Sample player' || game.black === 'Sample player'
 
 // Costly moves by phase and by the clock, as "one in so many".
-function whenItGoesWrong(games) {
-  const pace = stats.pace(games), enough = key => pace[key]?.moves >= 60 && pace[key].bad >= 3
+function whenItGoesWrong(games, before) {
+  const pace = stats.pace(games), then = stats.pace(before), enough = key => pace[key]?.moves >= 60 && pace[key].bad >= 3
   const phases = ['opening', 'middlegame', 'endgame'].filter(enough), worst = Math.min(...phases.map(key => pace[key].every))
   if (phases.length < 2) return ''
   return `<h2>When it goes wrong</h2>
-    <ul class="bars rates">${phases.map(key => `<li class="${pace[key].every === worst ? 'worst' : ''}"><span>${key[0].toUpperCase() + key.slice(1)}</span><b>1 in ${pace[key].every} moves</b><i style="width:${(worst / pace[key].every) * 100}%"></i></li>`).join('')}</ul>
+    <ul class="bars rates">${phases.map(key => `<li class="${pace[key].every === worst ? 'worst' : ''}"><span>${key[0].toUpperCase() + key.slice(1)}${then[key]?.bad >= 3 ? `<small>1 in ${then[key].every} before that</small>` : ''}</span><b>1 in ${pace[key].every} moves</b><i style="width:${(worst / pace[key].every) * 100}%"></i></li>`).join('')}</ul>
     ${enough('short') && enough('enough') ? `<p class="fact">With under a tenth of your time left, <b>1 in ${pace.short.every}</b> of your moves is costly. Before that it’s 1 in ${pace.enough.every}.</p>` : ''}`
 }
 

@@ -263,6 +263,6 @@ table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-nu
 th, td { padding: 10px 0 10px 8px; text-align: right; border-top: 1px solid var(--line); vertical-align: top }
 thead th { border: 0; font-size: 13px; font-weight: 500; color: var(--soft); padding-top: 0 }
 tbody th { text-align: left; font-weight: 600; padding-left: 0 }
-th small { display: block }
+th small, .bars small { display: block }
 .says li { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px }
 .says li + li { margin-top: 10px }
