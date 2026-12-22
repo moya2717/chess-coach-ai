@@ -2,7 +2,7 @@
 // wrong, what was better, what separates the two lines, and what to look for.
 // Every claim is read off the board. When no reason stands out, it says so.
 import { name, play, toSan, fromUci, attackers, reach, colorOf, other, legalMoves, inCheck, kingSquare, rank, file, pass } from './chess.js'
-import { follow, written, settle, net, points, spoils, trade, haul, reverse, standing, recapture, takeBack, motif, caption, word, worth, list } from './lines.js'
+import { follow, written, settle, net, points, pending, spoils, trade, haul, reverse, standing, recapture, takeBack, motif, caption, word, worth, list } from './lines.js'
 import { phase, own, height } from './position.js'
 import { reasons } from './reasons.js'
 import { chance } from './engine.js'
@@ -14,7 +14,8 @@ import { chance } from './engine.js'
 export function explain({ before, move, best, reply, threat, sting, point, back, options = [] }) {
   const me = before.turn, them = other(me), after = play(before, move), san = toSan(before, move)
   const whole = { best: follow(before, best.pv), mine: [{ move, san, before, after }, ...follow(after, reply?.pv || [])] }
-  const good = best.mate > 0 ? whole.best : settle(whole.best), bad = reply?.mate > 0 ? whole.mine : settle(whole.mine)
+  const good = best.mate > 0 ? whole.best : credible(settle(whole.best), best, me)
+  const bad = reply?.mate > 0 ? whole.mine : !reply ? settle(whole.mine) : [whole.mine[0], ...credible(settle(whole.mine).slice(1), reply, them, whole.mine[0])]
   const [idea] = good, answer = bad[1]
   // The board says what changes hands. It only counts when the score agrees with it.
   const won = backed(good, best, me) ? net(good, me) : Math.min(0, net(good, me)), given = -net(bad, me), lost = !reply || backed(bad.slice(1), given > 0 ? reply : { cp: -reply.cp }, given > 0 ? them : me) ? given : 0
@@ -197,9 +198,10 @@ function blowText(how, { san, after }, whose) {
 // How your move lost something: their idea, and what your move had to do with it.
 function blow(story, how, cost, late) {
   const { before, move, san, after, me, answer, danger, theirs, trap } = story
-  if (late) return `${san} runs into ${answer.san}. ${late.when}, ${blowText(late, late.step, 'your')} In the end you lose ${haul(cost)}.`
+  const says = caption(answer, me, { move })
+  if (late) return `${san} runs into ${answer.san}${answer.move.captured && says ? `, which ${verb(says)}` : ''}. ${late.when}, ${blowText(late, late.step, 'your')} In the end you lose ${haul(cost)}.`
   if (!how) {
-    const says = caption(answer, me, { move }), falls = spoils(story.bad.slice(1))[0], more = falls && !falls.first ? ` ${falls.soon ? 'Then' : 'A few moves later'} ${plain(falls.san)} takes your ${word(falls.piece)}.` : ''
+    const falls = spoils(story.bad.slice(1))[0], more = falls && !falls.first ? ` ${falls.soon ? 'Then' : 'A few moves later'} ${plain(falls.san)} takes your ${word(falls.piece)}.` : ''
     const then = trap ? ` You can’t take back with ${trap.san}, because of ${trap.text}.` : theirs ? ` That threatens ${theirs.text}.` : more
     return `${san} runs into ${answer.san}${says && !theirs ? `, which ${verb(says)}` : ''}.${then} In the end you lose ${haul(cost)}.`
   }
@@ -299,7 +301,7 @@ function quietPart(story, whole) {
   return {
     far: !theirs && clear ? far : 0,
     lesson: wins ? 'bait' : theirs ? 'reply' : (clear && lessonFor(top)) || 'quiet',
-    wrong: `${start || (theirs ? '' : clear ? '' : `${san} doesn’t lose a piece, but it makes your position worse.`)} ${theirs || !clear ? hit : start ? top.text : after(san, top.text)}`.trim(),
+    wrong: `${start || (theirs ? '' : clear ? '' : `${san} doesn’t lose anything in the end, but it makes your position worse.`)} ${theirs || !clear ? hit : start ? top.text : after(san, top.text)}`.trim(),
     better: `${idea.san} was stronger${purpose(story) || (good[2] && !good[2].move.captured ? `. The engine follows it with ${good[2].san}` : '')}.`,
     gap: theirs ? [`${answer.san} threatens ${theirs.text}.`, 'You have to spend your next move on that.', why].filter(Boolean).join(' ')
       : clear ? `${why} ${hit}`.trim()
@@ -351,7 +353,18 @@ function strike(pos, line) {
 const backed = (steps, line, side) => {
   if (!steps.length || !line || line.mate !== undefined) return true
   const end = points(steps, side)
-  return line.cp / 100 >= end - 1.5 - Math.abs(end) / 10
+  return line.cp / 100 >= end - 1.5 - Math.abs(end) / 5
+}
+
+// The longest part of a line whose winnings the score agrees with. All of it when none does.
+function credible(steps, line, side, prior) {
+  const lead = prior ? [prior] : [], won = part => net([...lead, ...part], side)
+  if (won(steps) < 1 || backed(steps, line, side)) return steps
+  for (let n = steps.length - 1; n > 0; n--) {
+    const part = steps.slice(0, n)
+    if (pending(part.at(-1).after) < 1 && won(part) >= 1 && backed(part, line, side)) return part
+  }
+  return steps
 }
 
 // What they'd play with a free move, when it helps them a lot without winning a piece you can name.

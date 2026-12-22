@@ -85,7 +85,7 @@ test('puts both lines side by side, each with where it ends', () => {
 test('does not invent a tactic when there is none', () => {
   const { lesson, wrong, better } = told('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', 'a2a4', { pv: ['f1c4'] }, { pv: ['g8f6'] })
   assert.equal(lesson, 'quiet')
-  assert.equal(wrong, 'a4 doesn’t lose a piece, but it makes your position worse. They answer with Nf6.')
+  assert.equal(wrong, 'a4 doesn’t lose anything in the end, but it makes your position worse. They answer with Nf6.')
   assert.equal(better, 'Bc4 was stronger: it brings your bishop into the game.')
 })
 
@@ -113,4 +113,10 @@ test('says a good idea was coming when a free move would have helped them a lot'
 test('a reason about their king isn’t a habit about yours', () => {
   const { lesson } = told('r1bqk2r/pp1pn1bp/4ppp1/4n3/3QN3/1B6/PPP2PPP/RNB1K2R b KQkq - 1 10', 'e8g8', { cp: 150, pv: ['d7d5', 'e4c3', 'f6f5', 'd4h4', 'e7c6', 'h4g3', 'e8g8', 'e1g1'] }, { cp: 40, pv: ['e4d6', 'f6f5', 'd4h4', 'e5c6', 'e1g1'] })
   assert.notEqual(lesson, 'king')
+})
+
+test('still counts the queen when the rest of the line is worth less than it looks', () => {
+  const { wrong, lesson } = told('r7/2pbk3/1pn5/p2Bp1p1/8/3PP1P1/q1P2P2/2RQ1K2 w - - 1 26', 'd5c6', { cp: 640, pv: ['d5a2', 'g5g4', 'a2d5', 'a8h8', 'd5c6', 'd7f5'] }, { cp: 120, pv: ['d7c6', 'd1h5', 'e7d7', 'h5g4', 'a2e6', 'g4e6', 'd7e6'] })
+  assert.equal(lesson, 'greedy')
+  assert.match(wrong, /their queen on a2/)
 })
