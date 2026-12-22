@@ -100,30 +100,31 @@ export function repeated(spots, color, most = 4) {
     .sort((a, b) => b.drop * b.visits.length - a.drop * a.visits.length).slice(0, most)
 }
 
-// The replies you meet most, each at the point where it's your move.
-export function branches(spots, color, most = 5) {
+// The replies you meet most, each at the point where it's your move. A reply you meet a lot
+// is followed by what they play next, after your usual answer.
+export function branches(spots, color, most = 8) {
   const at = (node, san) => spots.get(spot(play(node.pos, fromSan(node.pos, san))))
-  const known = node => node && byCount(node.moves).filter(m => m.visits.length > 1)
-  // Follows the usual moves until the other side has a real choice, and gives the choices.
+  // Follows the usual moves until the other side has a real choice, and gives the choices,
+  // with the point on the way where you go different ways yourself.
   const split = node => {
+    const yours = []
     for (let guard = 0; node && guard < EARLY; guard++) {
-      const moves = known(node), some = moves.filter(m => m.visits.length > 2)
-      if (!moves.length) return []
-      if (node.pos.turn !== color && some.length > 1) return some.map(m => at(node, m.san)).filter(Boolean)
+      const moves = byCount(node.moves).filter(m => m.visits.length > 1), some = moves.filter(m => m.visits.length >= Math.max(3, node.visits.length * 0.05))
+      if (!moves.length) return yours
+      if (node.pos.turn === color && node.path.length && node.visits.length > 7 && moves[0].visits.length < node.visits.length * 0.7) yours[0] = node
+      if (node.pos.turn !== color && some.length > 1) return [...yours, ...some.map(m => at(node, m.san)).filter(Boolean)]
       node = at(node, moves[0].san)
     }
-    return []
+    return yours
   }
-  let found = split(spots.get(spot(parseFen(START))))
-  for (const done = new Set(); found.length < most;) {
-    const big = found.filter(n => !done.has(n) && n.visits.length > 7).sort((a, b) => b.visits.length - a.visits.length)[0]
+  const found = split(spots.get(spot(parseFen(START)))).slice(0, 6), done = new Set()
+  while (found.length < most) {
+    const big = found.filter(n => !done.has(n) && n.visits.length > 11).sort((a, b) => b.visits.length - a.visits.length)[0]
     if (!big) break
     done.add(big)
-    const parts = split(big)
-    const told = parts.reduce((sum, p) => sum + p.visits.length, 0) >= big.visits.length * 0.6 // or the bigger group still has more to say
-    if (parts.length > 1 && found.length - told + parts.length <= most) found = [...found.filter(n => n !== big || !told), ...parts]
+    found.splice(found.indexOf(big) + 1, 0, ...split(big).filter(n => !found.includes(n)).slice(0, Math.min(3, most - found.length)))
   }
-  return found.map(node => ({ ...node, ...score(node.visits.map(v => v.game)), choices: byCount(node.moves) })).sort((a, b) => b.visits.length - a.visits.length).slice(0, most)
+  return found.map(node => ({ ...node, ...score(node.visits.map(v => v.game)), choices: byCount(node.moves) }))
 }
 
 // The moves nearly all of these games have in common.
@@ -235,7 +236,7 @@ export function program(games, latest) {
     all,
     strong: all.filter(o => o.kind === 'strong').sort((a, b) => b.gap * b.all - a.gap * a.all).slice(0, MOST),
     weak: all.filter(o => o.kind === 'weak').sort((a, b) => a.gap * a.all - b.gap * b.all).slice(0, 2),
-    habits: kinds.slice(0, 2),
+    habits: latest.length < FEW ? [] : kinds.slice(0, 2),
     escaped: slips.length > 2 ? slips.length : 0,
   }
 }

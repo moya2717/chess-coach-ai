@@ -447,7 +447,8 @@ function learn(note = '') {
     <div class="working"></div>
     ${plan.strong.length ? `<h2>Build on your strengths</h2>${rows(plan.strong.map(openingRow))}` : ''}
     ${weak.length ? `<h2>Work on your weak spots</h2>${rows(weak)}` : ''}
-    ${plan.all.length ? `<h2>All your openings</h2>${rows(plan.all.map(openingRow))}<p class="fine">The number is your score: wins, plus half your draws.</p>`
+    ${plan.all.length ? `<h2>All your openings</h2>${rows(plan.all.slice(0, SOME).map(openingRow))}
+      ${plan.all.length > SOME ? `<details class="rest"><summary>Show ${plan.all.length - SOME} more</summary>${rows(plan.all.slice(SOME).map(openingRow))}</details>` : ''}<p class="fine">The number is your score: wins, plus half your draws.</p>`
       : games.length ? `<p class="fine">An opening gets its own lesson once you’ve played it ${lessons.FEW} times with the same color.</p>` : ''}`)
   working()
 }
@@ -480,7 +481,7 @@ function solving(spots, back) {
   $('[data-all]')?.addEventListener('click', () => go(spots.slice(0, FIVE)))
 }
 
-const FIVE = 5, LISTED = 6
+const FIVE = 5, LISTED = 6, SOME = 8
 
 function habit(lesson) {
   const { spots, facts } = lessons.habit(latest(), lesson), { title, habit: rule, how } = LESSONS[lesson]
@@ -532,9 +533,9 @@ async function opening({ name, color }) {
   const hard = branches.filter(b => b.all >= lessons.FEW && b.rate < found.rate - 8).sort((a, b) => a.rate - b.rate)[0]
   const steps = [
     wrong[0] ? `Change one move. After ${lessons.written(wrong[0].path)}, play <b>${esc(wrong[0].better)}</b> instead of ${esc(wrong[0].san)}, which you’ve played ${many(wrong[0].visits.length, 'time')}.`
-      : about.habitual > 2 && 'Keep your first moves. The ones you repeat hold up, so your points are further on in the game.',
+      : about.seen.length >= lessons.FEW && about.habitual > 2 && 'Keep your first moves. The ones you repeat hold up, so your points are further on in the game.',
     kind && `Watch for this one: ${LESSONS[kind.lesson].title.toLowerCase()}. It turned ${kind.n} of your losses here. ${LESSONS[kind.lesson].habit}`,
-    hard ? `Learn your plan after ${lessons.written(hard.path)}. That’s where you score lowest: ${hard.rate}% of ${hard.all} games.` : branches[0] && `Know your plan for what you meet most: ${lessons.written(branches[0].path)}.`,
+    hard ? `Learn your plan after ${lessons.written(hard.path)}. That’s where you score lowest: ${hard.rate}% of ${hard.all} games.` : branches[0] && `Know your plan for what you meet most: ${lessons.written([...branches].sort((a, b) => b.visits.length - a.visits.length)[0].path)}.`,
   ].filter(Boolean)
   const spots = [...wrong, ...turned.slice(0, LISTED)]
   draw('learn', `<button class="back" data-do="learn">Learn</button>

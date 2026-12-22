@@ -269,7 +269,11 @@ th small, .bars small { display: block }
 .picks button { grid-template-columns: minmax(0, 1fr) auto }
 .picks button:has(.how) { grid-template-columns: 54px minmax(0, 1fr) auto }
 .picks .state { color: var(--ink); font-weight: 600; font-size: 16px }
-.picks .state:empty::after, .picks [data-spot] .state::after { content: ' ›'; color: var(--beam) }
+.picks .state { display: flex; gap: 10px }
+.picks .state::after { content: '›'; color: var(--beam) }
+.rest summary { cursor: pointer; font-weight: 600; color: var(--beam); padding: 14px 0; list-style: none }
+.rest summary::-webkit-details-marker { display: none }
+.rest[open] summary { display: none }
 .picks .who > span { white-space: normal }
 .todo { counter-reset: step }
 .todo li { counter-increment: step; position: relative; padding: 12px 0 12px 46px }

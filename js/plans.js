@@ -52,7 +52,7 @@ b | d4 | Meeting 1. d4 | d5 stops them from taking the whole center with e4. Aft
 b | d4 d5 c4 | Queen’s Gambit | Hold the center with e6 or c6. After Nf6, Be7 and castling, your freeing move is c5, or taking on c4 first and then c5. Find a good square for your bishop on c8 early, because it’s your problem piece. | e6 Nc3 Nf6 Nf3 Be7 Bg5 O-O e3 h6 Bh4 b6
 b | d4 d5 Bf4 | London System | Their bishop left c1, so b2 is loose. Play c5 and Nc6 to hit the center, and Qb6 to hit b2. Don’t just develop quietly, because that’s what the London player wants. | c5 e3 Nc6 Nf3 Nf6 c3 Qb6
 b | d4 d5 Nf3 | They wait with Nf3 | Nf6 and e6 is solid, with c5 to come. Bf5 also works while the diagonal is open: get that bishop out before you play e6. | Nf6 Bf4 c5 e3 Nc6 c3 Qb6
-b | d4 d5 e3 | They shut in their bishop | Now you can put your bishop on f5 before you play e6, and you have the better bishop. Then Nf6, e6, Bd6 and castle. | Bf5 Bd3 Bxd3 Qxd3 e6 Nf3 Nf6 O-O
+b | d4 d5 e3 | They shut in their bishop | Your bishop can go to f5 before you play e6, and theirs can’t get out. If they trade it with Bd3, play c6 next: it covers b5, where their queen would give check and hit b7. Then e6, Nf6, Bd6 and castle. | Bf5 Bd3 Bxd3 Qxd3 c6 Nf3 e6 O-O Nf6
 b | d4 d5 Nc3 | They block their c-pawn | Nf6 stops e4. If they play Bf4 next, watch for their knight coming to b5 to hit c7, and answer with a6 or e6 and Bd6 in time. | Nf6 Bf4 e6 e3 Bd6
 
 # King's pawn, as White
