@@ -8,7 +8,7 @@ import { history, nothing, pasted, outcome } from './games.js'
 import { library, analyze, stop, first as ahead, left, fresh } from './library.js'
 import * as stats from './stats.js'
 import * as lessons from './lessons.js'
-import { planAt } from './plans.js'
+import { planAt, plansAfter } from './plans.js'
 import { SAMPLES } from './samples.js'
 import { Board, picture } from './board.js'
 import * as store from './store.js'
@@ -538,6 +538,10 @@ async function opening({ name, color }) {
     kind && `Watch for this one: ${LESSONS[kind.lesson].title.toLowerCase()}. It turned ${kind.n} of your losses here. ${LESSONS[kind.lesson].habit}`,
     hard ? `Learn your plan after ${lessons.written(hard.path)}. That’s where you score lowest: ${hard.rate}% of ${hard.all} games.` : branches[0] && `Know your plan for what you meet most: ${lessons.written([...branches].sort((a, b) => b.visits.length - a.visits.length)[0].path)}.`,
   ].filter(Boolean)
+  if (!steps.length) steps.push('There’s no clear pattern in these games yet. Learn one plan below, then play it a few more times.')
+  // With few games to go on, plans you're likely to need fill the list.
+  const known = new Set(branches.map(b => b.path.join(' ')))
+  if (branches.length < 3) for (const { after: line } of plansAfter(about.root, color).filter(p => !known.has(p.after)).slice(0, 3 - branches.length)) branches.push({ pos: after(line.split(' ')), path: line.split(' '), visits: [], choices: [] })
   const spots = [...wrong, ...turned.slice(0, LISTED)]
   draw('learn', `<button class="back" data-do="learn">Learn</button>
     <section class="lead"><h1>${called}</h1><p>As ${found.as}: ${found.won} won, ${found.drew} drawn, ${found.lost} lost.</p><button class="main" data-play>Play through it</button></section>
@@ -545,7 +549,7 @@ async function opening({ name, color }) {
     <h2>How to get better at it</h2><ol class="todo">${steps.map(step => `<li>${step}</li>`).join('')}</ol>
     ${says(facts)}
     ${wrong.length ? `<h2>Moves to change</h2>${rows(wrong.map((w, i) => row('', `${esc(lessons.numbered(w.san, w.ply))}`, `${many(w.visits.length, 'time')}, better is ${esc(w.better)}`, 'Look', `data-spot="${i}"`)))}` : ''}
-    ${branches.length ? `<h2>What they play, and your plan</h2>${rows(branches.map((b, i) => row('', esc(lessons.written(b.path)), many(b.visits.length, 'game'), `${b.rate}%`, `data-branch="${i}"`)))}` : ''}
+    ${branches.length ? `<h2>What they play, and your plan</h2>${rows(branches.map((b, i) => row('', esc(lessons.written(b.path)), b.visits.length ? many(b.visits.length, 'game') : 'Worth knowing', b.visits.length ? `${b.rate}%` : '', `data-branch="${i}"`)))}` : ''}
     ${turned.length ? `<h2>Where your losses turned</h2>${rows(turned.slice(0, LISTED).map((t, i) => playedRow(t, i + wrong.length)))}` : ''}
     <div class="ways">${spots.length > 1 ? `<button data-all>Practice ${many(Math.min(FIVE, spots.length), 'position')}</button>` : ''}${best ? `<button data-do="whole" data-id="${esc(best.id)}">See your best win</button>` : ''}</div>`)
   library.want = game => found.games.includes(game)
@@ -560,13 +564,13 @@ async function reply(found, { pos, path, visits, rate, choices }, back) {
   const { color } = found, [usual] = choices, exact = planAt(pos, color), last = lastMove(path)
   const plan = exact || path.map((_, i) => planAt(after(path.slice(0, i)), color)).findLast(Boolean)
   draw('learn', `<button class="back">${esc(lessons.title(found.name))}</button>
-    <div class="place"><b>${esc(lessons.written(path))}</b><span>${many(visits.length, 'game')}, ${rate}%</span></div>
+    <div class="place"><b>${esc(lessons.written(path))}</b><span>${visits.length ? `${many(visits.length, 'game')}, ${rate}%` : ''}</span></div>
     <div class="slot"></div>
     ${plan ? `<h2>${esc(plan.name)}</h2><p>${esc(plan.idea)}</p>` : ''}
     <div class="line best walkable"></div>
-    <h2>What you’ve played</h2>
+    ${usual ? `<h2>What you’ve played</h2>
     <table><tbody>${choices.slice(0, 4).map(c => `<tr><th scope="row">${esc(c.san)}</th><td>${many(c.visits.length, 'time')}</td><td><b>${c.rate}%</b></td></tr>`).join('')}</tbody></table>
-    <div class="verdict" aria-live="polite"><p class="fine">The engine is checking ${esc(usual.san)}…</p></div>
+    <div class="verdict" aria-live="polite"><p class="fine">The engine is checking ${esc(usual.san)}…</p></div>` : ''}
     <button class="main" data-play>Play on from here</button>`)
   $('.back').onclick = back
   $('[data-play]').onclick = () => rehearse(found, path, () => reply(found, { pos, path, visits, rate, choices }, back))
@@ -575,6 +579,7 @@ async function reply(found, { pos, path, visits, rate, choices }, back) {
   let here = true
   leave = () => (here = false)
   if (exact) model(board, pos, plan.moves.split(' '), 'A model line')
+  if (!usual) return
   try {
     const { moment } = await toSolve(usual.visits[0])
     if (!here) return

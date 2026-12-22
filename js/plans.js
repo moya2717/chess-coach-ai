@@ -114,6 +114,9 @@ export const PLAN = PLANS.split('\n').filter(line => /^[wb] \|/.test(line)).map(
 
 export const reach = moves => moves.split(' ').reduce((pos, san) => play(pos, fromSan(pos, san)), parseFen(START))
 
+// Plans for what can come after these moves.
+export const plansAfter = (path, color) => PLAN.filter(({ as, after }) => as === color && path.length && (after + ' ').startsWith(path.join(' ') + ' '))
+
 let index
 // The plan for a position you have to move in, if there is one.
 export function planAt(pos, color) {

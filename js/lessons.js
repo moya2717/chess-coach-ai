@@ -181,7 +181,7 @@ function castling({ wins, losses }) {
   if (p - q >= 1.6 * luck && p > q) return `You castled by move 12 in ${a} of your ${count(wins.length, 'win')}, but in only ${b} of your ${losses.length} losses.`
 }
 
-function turning({ losses, turned, kind }) {
+function turning({ losses, turned }) {
   if (losses.length < 3) return
   const still = losses.filter(alive).length, clock = still > 1 ? ` In ${still} losses you were still in the game on the board when it ended, so most likely the clock decided.` : ''
   if (turned.length < 3) return clock.trim()
