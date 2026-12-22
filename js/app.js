@@ -533,7 +533,8 @@ async function opening({ name, color }) {
   const hard = branches.filter(b => b.all >= lessons.FEW && b.rate < found.rate - 8).sort((a, b) => a.rate - b.rate)[0]
   const steps = [
     wrong[0] ? `Change one move. After ${lessons.written(wrong[0].path)}, play <b>${esc(wrong[0].better)}</b> instead of ${esc(wrong[0].san)}, which you’ve played ${many(wrong[0].visits.length, 'time')}.`
-      : about.seen.length >= lessons.FEW && about.habitual > 2 && 'Keep your first moves. The ones you repeat hold up, so your points are further on in the game.',
+      : about.seen.length >= lessons.FEW && about.habitual > 2 && (about.early ? 'Keep the first moves you repeat, because they hold up. Your losses are already behind by move ten, so slow down as soon as a position is new to you.'
+        : 'Keep your first moves. The ones you repeat hold up, so your points are further on in the game.'),
     kind && `Watch for this one: ${LESSONS[kind.lesson].title.toLowerCase()}. It turned ${kind.n} of your losses here. ${LESSONS[kind.lesson].habit}`,
     hard ? `Learn your plan after ${lessons.written(hard.path)}. That’s where you score lowest: ${hard.rate}% of ${hard.all} games.` : branches[0] && `Know your plan for what you meet most: ${lessons.written([...branches].sort((a, b) => b.visits.length - a.visits.length)[0].path)}.`,
   ].filter(Boolean)
@@ -642,9 +643,9 @@ function rehearse(found, from, back) {
     const known = here(), plan = planAt(pos, color)
     board.show(pos, { last, movable: true })
     words.innerHTML = `${note}<p class="ask">Your move.${last ? ` They played <b>${esc(path.at(-1))}</b>.` : ''}</p>
-      ${plan ? `<p><b>${esc(plan.name)}.</b> ${esc(plan.idea)}</p>` : ''}
       <p class="fine">${known.length ? `${known.length} of your games got here.` : 'None of your games got here, so this is new ground.'}</p>
-      <div class="ways"><button data-tell>Show me</button></div>`
+      <div class="ways">${plan ? '<button data-plan>What’s the plan?</button>' : ''}<button data-tell>Show me</button></div>`
+    if (plan) $('[data-plan]').onclick = e => e.target.replaceWith(Object.assign(document.createElement('p'), { className: 'idea', textContent: `${plan.name}. ${plan.idea}` }))
     $('[data-tell]').onclick = async () => {
       again++
       $('[data-tell]').disabled = true

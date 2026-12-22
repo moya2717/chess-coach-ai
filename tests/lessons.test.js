@@ -10,10 +10,10 @@ const level = (n, end = []) => [...Array(n).fill(50), ...end]
 const SICILIAN = 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6', EARLY_BISHOP = 'e4 c5 Bc4 e6 Nf3 Nc6'
 
 test('an opening counts as strong or weak against your other games with that color', () => {
-  const others = Array.from({ length: 20 }, (_, i) => game('e4 e6', i % 2 ? '0-1' : '1-0', { opening: 'French Defense' }))
+  const others = Array.from({ length: 20 }, (_, i) => game('e4 e6', i % 5 < 2 ? '0-1' : '1-0', { opening: 'French Defense' }))
   const good = Array.from({ length: 12 }, (_, i) => game(SICILIAN, i < 9 ? '0-1' : '1-0'))
   const [first, second] = openings([...others, ...good])
-  assert.deepEqual([first.name, first.kind, second.name, second.rate, second.usual, second.kind], ['French Defense', 'weak', 'Sicilian Defense', 75, 50, 'strong'])
+  assert.deepEqual([first.name, first.kind, second.name, second.rate, second.usual, second.kind], ['French Defense', 'weak', 'Sicilian Defense', 75, 40, 'strong'])
   assert.deepEqual(openings(good.slice(0, 4)), [])
   assert.equal(openings([...others, ...good.slice(0, 6)])[1].kind, '')
 })

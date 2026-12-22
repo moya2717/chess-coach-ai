@@ -28,7 +28,7 @@ export function openings(games) {
     return groups(mine, family, FEW).map(group => {
       const others = mine.filter(g => !group.games.includes(g)), usual = score(others.length < FIRM ? mine : others).rate
       const gap = ((group.rate - usual) * group.all) / (group.all + PULL)
-      return { ...group, color, as: as(color), usual, gap, kind: group.all < FIRM || Math.abs(gap) < 2 ? '' : gap > 0 ? 'strong' : 'weak' }
+      return { ...group, color, as: as(color), usual, gap, kind: group.all < FIRM ? '' : gap >= 3 && group.rate >= 50 ? 'strong' : gap <= -3 && group.rate < 50 ? 'weak' : '' }
     })
   }).sort((a, b) => b.all - a.all)
 }
@@ -124,7 +124,10 @@ export function branches(spots, color, most = 8) {
     done.add(big)
     found.splice(found.indexOf(big) + 1, 0, ...split(big).filter(n => !found.includes(n)).slice(0, Math.min(3, most - found.length)))
   }
-  return found.map(node => ({ ...node, ...score(node.visits.map(v => v.game)), choices: byCount(node.moves) }))
+  // Biggest first, each followed by where it leads.
+  const under = node => found.filter(n => n.path.every((san, i) => node.path[i] === san)).sort((a, b) => a.path.length - b.path.length)[0]
+  return found.sort((a, b) => under(b).visits.length - under(a).visits.length || a.path.length - b.path.length || b.visits.length - a.visits.length)
+    .map(node => ({ ...node, ...score(node.visits.map(v => v.game)), choices: byCount(node.moves) }))
 }
 
 // The moves nearly all of these games have in common.
@@ -146,7 +149,7 @@ export function study({ games, color, name, rate, usual, all }) {
     habitual: [...spots.values()].filter(({ pos, moves }) => pos.turn === color && Object.values(moves).some(v => v.length > 1)).length,
     branches: branches(spots, color), repeated: repeated(spots, color),
     best: [...wins].filter(g => g.moves > 30).sort((a, b) => b.review.accuracy - a.review.accuracy)[0] }
-  return { ...found, facts: [record(found, { rate, usual, all }), standing(found), castling(found), turning(found), pacing(found), against(found), choosing(found)].filter(Boolean) }
+  return { ...found, early: decides(found), facts: [record(found, { rate, usual, all }), standing(found), castling(found), turning(found), pacing(found), against(found), choosing(found)].filter(Boolean) }
 }
 
 function record({ color }, { rate, usual, all }) {
@@ -155,6 +158,9 @@ function record({ color }, { rate, usual, all }) {
   return `You score ${rate}% here, against ${usual}% in your other games as ${as(color)}.${sure ? '' : ` That’s from ${count(all, 'game')}, so some of it can be luck.`}`
 }
 
+// Whether your wins and losses already look different after ten moves.
+const decides = ({ wins, losses }) => wins.length >= FEW && losses.length >= FEW && footing(wins) - footing(losses) >= 12
+
 // How the opening leaves you, and whether that decides your games.
 function standing({ seen, wins, losses }) {
   const now = footing(seen), good = footing(wins), bad = footing(losses)
@@ -162,7 +168,7 @@ function standing({ seen, wins, losses }) {
   const said = `After ten moves your chances average ${now} in 100`
   const plain = `${said}${now >= 55 ? ', so the opening is doing its job' : now <= 45 ? ', so you start the middlegame behind' : ', which is level'}.`
   if (wins.length < FEW || losses.length < FEW) return plain
-  if (good - bad >= 12) return `The first ten moves matter here: they leave you at ${good} in 100 in the games you win and ${bad} in the games you lose.`
+  if (decides({ wins, losses })) return `The first ten moves matter here: they leave you at ${good} in 100 in the games you win and ${bad} in the games you lose.`
   if (now > 45 && good - bad < 8) return `${said}, and it’s nearly the same in your wins (${good}) and your losses (${bad}). So the opening itself isn’t what loses these games.`
   return plain
 }

@@ -281,3 +281,4 @@ th small, .bars small { display: block }
 .todo li::before { content: counter(step); position: absolute; left: 0; top: 12px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--beam); color: var(--beam); font-weight: 700; font-size: 15px; display: grid; place-items: center }
 .link { all: unset; cursor: pointer; color: var(--beam); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #2be4ff66 }
 .link:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+.ways .idea { flex-basis: 100%; text-align: left }
