@@ -136,7 +136,7 @@ body:has(.lesson) nav { display: none }
 .squares .f { bottom: 5px; right: 5px }
 .squares .last::before, .squares .picked::before, .squares .check::before { content: ''; position: absolute; inset: 0; background: #7c5cff80; box-shadow: inset 0 0 0 2px var(--calm) }
 .squares .picked::before { background: #2be4ff4d; box-shadow: inset 0 0 0 3px var(--ink) }
-.squares .check::before { background: radial-gradient(#ff2e63 20%, #ff2e6300 74%); box-shadow: none }
+.squares .check::before { background: radial-gradient(#ff2e63 30%, #ff2e6340 80%); box-shadow: inset 0 0 0 3px var(--bad) }
 .squares .open::after { content: ''; position: absolute; inset: 36%; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px #2be4ff59 }
 .squares .take::after { content: ''; position: absolute; inset: 5%; border-radius: 50%; border: 3px solid var(--ink); box-shadow: 0 0 0 3px #2be4ff59 }
 .trails, .pieces, .arrows { position: absolute; inset: 0; pointer-events: none }
@@ -159,6 +159,7 @@ body:has(.lesson) nav { display: none }
 svg .cut { fill: none; stroke: currentColor; stroke-width: 1.6 }
 svg .cross { fill: none; stroke-width: 3 }
 .w .cross { stroke: #effcff }
+.w .glow .cross { stroke: #1fc8ea; stroke-width: 6 }
 
 .good { --light-of: var(--good) }
 .bad { --light-of: var(--bad) }

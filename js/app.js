@@ -252,7 +252,7 @@ function lesson(el, { game, moment, id, label, next, done }) {
     const right = first && !hinted
     store.answered(id, right)
     const after = play(before, move)
-    board.show(after, { last: move })
+    board.show(after, { last: move, trail: { moves: [move], kind: 'good' } })
     const { title, habit } = LESSONS[moment.lesson]
     words.innerHTML = `
       ${praise ? `<p class="hit">${praise}</p>` : ''}
