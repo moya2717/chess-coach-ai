@@ -201,11 +201,12 @@ function against({ branches }) {
   if (firm.length > 1 && best.rate - worst.rate >= 25) return `You do best after ${written(best.path)} (${best.rate}% of ${best.all}) and worst after ${written(worst.path)} (${worst.rate}% of ${worst.all}).`
 }
 
-// Two moves you've both tried in one position, when one of them does far better.
+// Two moves you've both tried in one position, when one of them does far better,
+// over enough games that it isn't likely to be luck.
 function choosing({ spots, color }) {
   const found = [...spots.values()].filter(({ pos }) => pos.turn === color).flatMap(({ path, moves }) => {
-    const tried = byCount(moves).filter(m => m.all > 3 && cost(m.visits).drop < 4).sort((a, b) => b.rate - a.rate), [best] = tried, worst = tried.at(-1)
-    return tried.length > 1 && best.rate - worst.rate >= 35 ? [{ path, best, worst }] : []
+    const tried = byCount(moves).filter(m => m.all >= FIRM && cost(m.visits).drop < 4).sort((a, b) => b.rate - a.rate), [best] = tried, worst = tried.at(-1)
+    return tried.length > 1 && best.rate - worst.rate >= Math.max(20, 85 * Math.sqrt(1 / best.all + 1 / worst.all)) ? [{ path, best, worst }] : []
   }).sort((a, b) => b.best.all + b.worst.all - a.best.all - a.worst.all)[0]
   if (found) return `After ${written(found.path)} you score ${found.best.rate}% with ${found.best.san} (${found.best.all} games) and ${found.worst.rate}% with ${found.worst.san} (${found.worst.all} games).`
 }

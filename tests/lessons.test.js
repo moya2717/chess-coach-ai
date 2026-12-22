@@ -56,6 +56,13 @@ test('reads an opening from its own wins and losses, and stays quiet when there 
   assert.deepEqual(study({ games: [], color: 'b', name: 'Sicilian Defense', rate: 50, usual: 50, all: 0 }).turned, [])
 })
 
+test('compares two of your moves only over enough games', () => {
+  const some = (n, line, won) => [...Array(n)].map((_, i) => game(line, i < won ? '0-1' : '1-0'))
+  const said = games => study({ ...openings(games)[0] }).facts.find(fact => fact.includes('you score'))
+  assert.equal(said([...some(20, 'e4 c5 Nf3 d6', 16), ...some(4, 'e4 c5 Nf3 e6', 1)]), undefined)
+  assert.equal(said([...some(20, 'e4 c5 Nf3 d6', 16), ...some(20, 'e4 c5 Nf3 e6', 5)]), 'After 1. e4 c5 2. Nf3 you score 80% with d6 (20 games) and 25% with e6 (20 games).')
+})
+
 test('says where a habit shows up and what it cost', () => {
   const moment = { ply: 5, lesson: 'loose', phase: 'middlegame', seconds: 2 }
   const games = [...Array(6)].map(() => game(SICILIAN, '1-0', { chances: [50, 50, 50, 50, 50, 50, 80, 85, 90, 90, 95], moments: [moment] }))
