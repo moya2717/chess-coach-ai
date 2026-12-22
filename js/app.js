@@ -248,7 +248,7 @@ function summary(game, own) {
     <section class="lead"><h1>You found ${own} of ${moments.length} on your own</h1>
       <p>Your accuracy against ${versus(game)} was ${accuracy} out of 100.</p></section>
     <section class="habit"><h2>Take this into your next game</h2><p>${LESSONS[worst.lesson].habit}</p></section>
-    <p>These positions come back in Practice, starting ${own === moments.length ? 'in three days' : 'tomorrow'}.</p>
+    <p>These positions come back under Learn, starting ${own === moments.length ? 'in three days' : 'tomorrow'}.</p>
     <button class="main" data-do="games">Back to my games</button>
     <div class="ways"><button data-do="whole" data-id="${esc(game.id)}">Whole game</button>${copyButton(game)}</div>`)
 }
