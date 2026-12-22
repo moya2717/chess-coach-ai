@@ -116,7 +116,7 @@ textarea { font: 16px/1.4 ui-monospace, Menlo, monospace; resize: vertical }
 .place { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 4px 0 12px }
 .place > b { font-size: clamp(16px, 5vw, 19px); letter-spacing: -.01em }
 .lesson .place > b { white-space: nowrap }
-body:has(.lesson) nav { display: none }
+body:has(.lesson, .walkable) nav { display: none }
 .place span { color: var(--soft); font-size: 15px; white-space: nowrap }
 .slot { margin: 0 -8px; scroll-margin-top: 12px }
 .board { position: relative; aspect-ratio: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }

@@ -545,7 +545,7 @@ async function opening({ name, color }) {
   const spots = [...wrong, ...turned.slice(0, LISTED)]
   draw('learn', `<button class="back" data-do="learn">Learn</button>
     <section class="lead"><h1>${called}</h1><p>As ${found.as}: ${found.won} won, ${found.drew} drawn, ${found.lost} lost.</p><button class="main" data-play>Play through it</button></section>
-    ${left ? `<p class="note">${left === found.all ? 'None of these games are' : `Only ${found.all - left} of these ${found.all} games are`} analyzed yet. They go first when you analyze, and this lesson fills in.</p><div class="working"></div>` : ''}
+    ${left ? `<p class="note">${left === found.all ? 'None of these games are' : `${found.all - left} of these ${found.all} games are`} analyzed so far. The rest go first when you analyze, and then this lesson knows more.</p><div class="working"></div>` : ''}
     <h2>How to get better at it</h2><ol class="todo">${steps.map(step => `<li>${step}</li>`).join('')}</ol>
     ${says(facts)}
     ${wrong.length ? `<h2>Moves to change</h2>${rows(wrong.map((w, i) => row('', `${esc(lessons.numbered(w.san, w.ply))}`, `${many(w.visits.length, 'time')}, better is ${esc(w.better)}`, 'Look', `data-spot="${i}"`)))}` : ''}
