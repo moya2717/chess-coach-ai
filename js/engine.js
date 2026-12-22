@@ -41,7 +41,7 @@ export class Engine {
 
   hear(text) {
     for (const line of text.split('\n')) {
-      const found = line.match(/ multipv (\d+) score (cp|mate) (-?\d+)(?! \w*bound).* pv (.+)/)
+      const found = line.match(/ multipv (\d+) score (cp|mate) (-?\d+) (?!\w*bound).* pv (.+)/)
       if (found) this.lines[found[1] - 1] = { [found[2]]: +found[3], pv: found[4].trim().split(' ') }
       if (this.waiting && line.startsWith(this.waiting)) {
         this.waiting = null
