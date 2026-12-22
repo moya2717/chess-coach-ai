@@ -9,7 +9,7 @@ const HANDS = Math.max(1, Math.min(6, Math.floor((navigator.hardwareConcurrency 
 
 export const fresh = game => game.review?.version === VERSION
 export const left = () => store.games().filter(game => !fresh(game))
-export const library = { running: null, pace: 0 } // pace: seconds a game has been taking lately
+export const library = { running: null, pace: 0, want: () => false } // pace: seconds a game has been taking lately. want: which games go first
 
 let holds = 0, resume = []
 // While you review a game yourself, the library waits.
@@ -36,7 +36,7 @@ export async function analyze(tell) {
   stayAwake()
   tell()
   const taken = new Set(), saved = []
-  const next = () => left().find(game => !taken.has(game.id))
+  const next = () => { const rest = left().filter(game => !taken.has(game.id)); return rest.find(library.want) || rest[0] }
   const work = async () => {
     const engine = Engine.start(), patient = { look: async (...asked) => { await turn(); return engine.look(...asked) } }
     try {

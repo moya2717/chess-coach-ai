@@ -5,8 +5,8 @@ import { pack, replay } from './pgn.js'
 const KEY = 'chess-coach'
 const DAYS = [1, 3, 7, 16, 35] // how long a solved position rests before it comes back
 
-// history: how far each import got. auto: whether new games get analyzed by themselves. seen: games you've opened.
-export const data = { names: { chesscom: '', lichess: '' }, games: {}, cards: {}, history: {}, auto: false, seen: {} }
+// spots: positions a lesson picked that no review holds. history: how far each import got. auto: whether new games get analyzed by themselves. seen: games you've opened.
+export const data = { names: { chesscom: '', lichess: '' }, games: {}, cards: {}, spots: {}, history: {}, auto: false, seen: {} }
 const rest = () => { const { games, ...small } = data; return small }
 
 // ---- The database ----
@@ -76,7 +76,7 @@ export function keepReview(game, review, practice = true) {
 export async function remove(ids) {
   for (const id of ids) {
     delete data.games[id]
-    for (const key of Object.keys(data.cards)) if (key.startsWith(id + '#')) delete data.cards[key]
+    for (const kept of [data.cards, data.spots]) for (const key of Object.keys(kept)) if (key.startsWith(id + '#')) delete kept[key]
   }
   const tx = db?.transaction('games', 'readwrite')
   for (const id of ids) tx?.objectStore('games').delete(id)
@@ -90,11 +90,13 @@ export const due = () => cards().filter(({ card }) => card.due <= today()).sort(
 
 export function cards() {
   return Object.entries(data.cards).flatMap(([id, card]) => {
-    const at = id.lastIndexOf('#'), game = data.games[id.slice(0, at)]
-    const moment = game?.review?.moments.find(m => m.ply === +id.slice(at + 1))
+    const at = id.lastIndexOf('#'), game = data.games[id.slice(0, at)], moment = game && momentAt(game, +id.slice(at + 1))
     return moment ? [{ id, card, game, moment }] : []
   })
 }
+
+export const momentAt = (game, ply) => game.review?.moments.find(m => m.ply === ply) || data.spots[`${game.id}#${ply}`]
+export const keepSpot = (game, moment) => { data.spots[`${game.id}#${moment.ply}`] = moment; return save() }
 
 export const practiced = game => Object.keys(data.cards).filter(id => id.startsWith(game.id + '#')).map(id => +id.split('#').at(-1))
 
@@ -126,6 +128,7 @@ function take(from) {
     else if ((game.review?.version || 0) > (mine.review?.version || 0)) mine.review = game.review
   }
   data.cards = { ...from.cards, ...data.cards }
+  data.spots = { ...from.spots, ...data.spots }
   data.seen = { ...from.seen, ...data.seen }
   for (const site in from.history) data.history[site] ??= from.history[site]
   for (const game of Object.values(from.games || {})) if (game.pgn && game.review) data.seen[game.id] = 1

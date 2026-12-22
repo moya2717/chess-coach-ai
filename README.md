@@ -20,6 +20,8 @@ Plain JavaScript, no build step and no packages to install.
 | `js/reasons.js`, `js/position.js` | Why one position is easier to play when no piece has fallen |
 | `js/library.js` | Analyzes your whole history once, then only new games |
 | `js/stats.js` | What your history says about you |
+| `js/lessons.js` | Turns your games into lessons: each opening, where losses turn, moves you repeat |
+| `js/plans.js` | What to aim for in common openings, with a model line for each |
 | `js/engine.js` | Talks to Stockfish |
 | `js/chess.js`, `js/pgn.js` | The rules, and reading game files |
 | `js/games.js` | Chess.com, Lichess and pasted games |
@@ -31,6 +33,10 @@ Plain JavaScript, no build step and no packages to install.
 Scores come from Stockfish. Every sentence is read off the board or the engine's lines,
 and the app says so when it can't name a clear reason. No chess coach has checked the
 wording.
+
+The plans in `js/plans.js` were written for this app. The model lines were checked with
+Stockfish, but the ideas in words are common chess teaching and no coach has reviewed them.
+Lessons only say what your own games show, and say so when there are too few.
 
 Games, reviews and practice live in the browser's database. A backup is one file with all
 of it, so a computer can do the long first analysis and hand the result to a phone.
